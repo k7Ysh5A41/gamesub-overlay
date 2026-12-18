@@ -3,7 +3,7 @@ import os, sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from pathlib import Path
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtTest import QTest
+from PySide6.QtCore import QEventLoop, QTimer
 from gamesub_overlay.config import Settings
 from gamesub_overlay.hudstate import HudState
 from gamesub_overlay import demo, hud_i18n, overlay
@@ -32,7 +32,9 @@ for kind in (*demo.DEMO_KINDS, 'mission'):
         s['music']['lyricsSource'] = 'mission'
     st.caption, st.music, st.police = s.get('caption'), s.get('music'), s.get('policeStatus')
     win.set_state(st.snapshot())
-    QTest.qWait(600)
+    loop = QEventLoop()
+    QTimer.singleShot(600, loop.quit)
+    loop.exec()
     img = win.grabWindow()
     assert win.has_content and not img.isNull(), kind
     assert img.save(str(out / f'{kind}-{language}.png'))

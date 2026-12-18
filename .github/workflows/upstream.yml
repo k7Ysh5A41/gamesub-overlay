@@ -1,0 +1,30 @@
+name: Check Veyra changes
+on:
+  schedule:
+    - cron: '35 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare recognition, HUD and controller with our pinned revision
+        run: |
+          old=$(jq -er .commit upstream/UPSTREAM.json)
+          url=https://github.com/liusihang/Veyra-LocalizationPlus
+          git clone --filter=blob:none --no-checkout --single-branch --branch main "$url.git" "$RUNNER_TEMP/veyra"
+          cd "$RUNNER_TEMP/veyra"
+          new=$(git rev-parse HEAD)
+          git cat-file -e "$old^{commit}"
+          {
+            echo "### [Veyra upstream comparison]($url/compare/$old...$new)"
+            echo '~~~'
+            git diff --stat "$old" "$new" -- scripts/gamesub qml/Veyra/overlay src/ui/GameSubController.cpp qml/Veyra/Main.qml LICENSE
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
