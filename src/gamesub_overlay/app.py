@@ -583,6 +583,13 @@ class OverlayApp:
         self.caption_style.update(self.settings.caption_color, self.settings.size)   # live, no reload
         self.state.revision += 1
 
+    def preview_settings(self):
+        from .preferences import Preferences
+        dialog = Preferences(self.settings, self.subtitle_language)
+        if dialog.exec() and dialog.values:
+            self.set_display(**dialog.values)
+        dialog.deleteLater()
+
     def choose_caption_color(self):
         current = hud_style.resolve(self.settings.caption_color)
         color = QColorDialog.getColor(current, None, tr('Subtitle colour'))
@@ -734,6 +741,7 @@ class OverlayApp:
             options.append((code, label))
         self._radio_group(sub, options, s.subtitle_language, self.set_subtitle_language)
 
+        m.addAction(tr('Subtitle settings and preview'), self.preview_settings)
         disp = m.addMenu(tr('Subtitle display'))
         self._radio_group(disp.addMenu(tr('Text')), [(0, tr('Translation first')), (2, tr('Bilingual')),
                                                      (1, tr('Original only'))],

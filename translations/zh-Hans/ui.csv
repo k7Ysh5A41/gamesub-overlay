@@ -39,6 +39,7 @@ Record while testing,同时录音（测试用）
 Language,语言
 Interface,界面
 Subtitles,字幕
+Subtitle settings and preview,字幕设置与预览
 Subtitle display,字幕显示
 Reduce motion,减少动画
 Use a custom layout file…,使用自定义布局文件…
@@ -142,6 +143,7 @@ Automatic: follow the game window,自动：跟随游戏窗口
 Default output device,默认输出设备
 "{name} ({rate} Hz, {channels} ch)",{name}（{rate} Hz，{channels} 声道）
 Custom ({color}),自定义（{color}）
+Preview,预览
 Could not read data from the recognition process,无法读取识别进程返回的数据
 The recognition process exited ({code}),识别进程退出（{code}）
 Subtitles: {detail},字幕：{detail}

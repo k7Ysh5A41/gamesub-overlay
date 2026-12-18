@@ -39,6 +39,7 @@ Record while testing,同時錄音（測試用）
 Language,語言
 Interface,介面
 Subtitles,字幕
+Subtitle settings and preview,字幕設定與預覽
 Subtitle display,字幕顯示
 Reduce motion,減少動畫
 Use a custom layout file…,使用自訂版面檔案…
@@ -142,6 +143,7 @@ Automatic: follow the game window,自動：跟隨遊戲視窗
 Default output device,預設輸出裝置
 "{name} ({rate} Hz, {channels} ch)",{name}（{rate} Hz，{channels} 聲道）
 Custom ({color}),自訂（{color}）
+Preview,預覽
 Could not read data from the recognition process,無法讀取辨識程序傳回的資料
 The recognition process exited ({code}),辨識程序結束（{code}）
 Subtitles: {detail},字幕：{detail}

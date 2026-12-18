@@ -39,6 +39,7 @@ Record while testing,Grabar mientras pruebas
 Language,Idioma
 Interface,Interfaz
 Subtitles,Subtítulos
+Subtitle settings and preview,Ajustes y vista previa de subtítulos
 Subtitle display,Visualización de subtítulos
 Reduce motion,Reducir animaciones
 Use a custom layout file…,Usar un archivo de diseño personalizado…
@@ -142,6 +143,7 @@ Automatic: follow the game window,Automático: seguir la ventana del juego
 Default output device,Dispositivo de salida predeterminado
 "{name} ({rate} Hz, {channels} ch)","{name} ({rate} Hz, {channels} canales)"
 Custom ({color}),Personalizado ({color})
+Preview,Vista previa
 Could not read data from the recognition process,No se pudieron leer los datos del proceso de reconocimiento
 The recognition process exited ({code}),El proceso de reconocimiento terminó ({code})
 Subtitles: {detail},Subtítulos: {detail}

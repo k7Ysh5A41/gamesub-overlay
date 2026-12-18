@@ -58,8 +58,8 @@ def test_wrap_skips_subtitle_lines():
 
 @pytest.fixture(scope='module')
 def app():
-    from PySide6.QtGui import QGuiApplication
-    return QGuiApplication.instance() or QGuiApplication([])
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
 
 
 def test_patched_hud_loads(app):
@@ -119,3 +119,25 @@ def test_cache_includes_script_and_tracks_changes(tmp_path, monkeypatch):
     changed, problem = hud_patch.patched_hud()
     assert not problem and changed != cached
     assert changed.with_name(js.name).read_text('utf-8') == '// new version'
+
+
+def test_preferences_preview_isolated_from_live_settings(app):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QComboBox
+    from gamesub_overlay.config import Settings
+    from gamesub_overlay.preferences import Preferences
+    settings = Settings()
+    dialog = Preferences(settings, 'zh-Hans')
+    dialog.show()
+    sizes = dialog.findChild(QComboBox, 'size')
+    sizes.setCurrentIndex(sizes.findData(3))
+    assert dialog.view.style.basePx == 38
+    for index in range(dialog.scene.count()):
+        dialog.scene.setCurrentIndex(index)
+        app.processEvents()
+        assert dialog.view.has_content and not dialog.view.warnings
+    dialog.reject()
+    assert settings.size == 1 and not settings.libraries['police']
+    assert dialog.values == {'size': 3}
+    dialog.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
