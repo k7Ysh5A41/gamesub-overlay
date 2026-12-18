@@ -147,6 +147,7 @@ class HudState:
         if not found:
             return self._clear_music()
         value = dict(visible=True, audioId=song['audio_id'], title=song['title'], artist=song.get('artist', ''),
+                     lyricsSource=song.get('lyrics_source', ''),
                      instrumental=bool(song.get('instrumental')), currentIndex=current, cues=cues,
                      validUntilUs=until, positionSeconds=song.get('position_seconds', 0.0))
         self.keep_music = False

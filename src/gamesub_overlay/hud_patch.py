@@ -1,13 +1,13 @@
 """Build a translatable copy of the upstream HUD QML without editing upstream/.
 
-The copy lives in %LOCALAPPDATA%\\GameSubOverlay\\hud\\<hash>\\ (hash of the upstream QML and of
+The copy lives in %LOCALAPPDATA%\\GameSubOverlay\\hud\\<hash>\\ (hash of the upstream QML/JS and of
 PATCH_VERSION) and differs from upstream only in display code:
 
   * PoliceChannelOverlay.qml: every `text:` binding of the status card is wrapped in
     gsTr.t(...), except the subtitle lines (they already follow the subtitle language);
     width reservations measured on Chinese sample text use the translated text
   * GameSubCaption.qml: the 电台：/播客：/路人： prefixes go through gsTr.t
-  * font paths point back to upstream/hud/fonts, so the 33 MB of fonts are not copied
+  * font paths point back to upstream/hud/fonts, so the fonts are not copied
 
 Logic that compares Chinese values (unit === "路障" ...) is left alone. If upstream changes so
 that a rule no longer matches, the unpatched HUD is used (Chinese labels) and the reason is
@@ -24,10 +24,10 @@ from PySide6.QtCore import QUrl
 
 from . import paths
 
-PATCH_VERSION = 5
+PATCH_VERSION = 8
 CJK = re.compile(r'[㐀-鿿]')
 # `text:` bindings that show subtitles, not card labels (matched on their expression).
-SUBTITLE_BINDINGS = ('ticker.', 'plate.singleLine(', 'plate.presented')
+SUBTITLE_BINDINGS = ('ticker.', 'tickerText.', 'plate.singleLine(', 'plate.presented')
 CONTINUES = ('?', ':', '||', '&&', '+', '.', ')')
 
 
@@ -100,9 +100,6 @@ def wrap_text_bindings(source: str) -> tuple[str, int]:
 
 # Width measurements of subtitle lines stay as they are (those lines are not translated here).
 SUBTITLE_MEASURE = re.compile(r'\bline\b|singleLine|sourceText|value\.text')
-LABEL_COLUMN = 'readonly property int labelColumnWidth: 60'
-# Labels shown in the fixed-width label column of the police card.
-COLUMN_LABELS = ('载具', '移动', '已知位置', '警力部署点')
 
 
 def wrap_measures(source: str) -> tuple[str, int]:
@@ -133,20 +130,17 @@ def wrap_measures(source: str) -> tuple[str, int]:
 
 # Police radio lines follow the caption colour (light colours only) and size.
 POLICE_STYLE = (
-    (r'(textObjectName: "policeCaptionPrimaryLine"\s*\n\s*color: )root\.cInkPrimary',
-     r'\1(gsStyle.plateColor || root.cInkPrimary)'),
-    (r'(textObjectName: "policeCaptionSourceLine"\s*\n\s*color: )root\.cSourceText',
-     r'\1(gsStyle.plateSecondaryColor || root.cSourceText)'),
-    (r'readonly property int pxCaption: 16', 'readonly property real pxCaption: Math.round(16*gsStyle.scale)'),
-    (r'readonly property int pxSource: 14', 'readonly property real pxSource: Math.round(14*gsStyle.scale)'),
+    (r'(textObjectName: "policeCaptionPrimaryLine"\s*\n\s*color: )(.+)', r'\1(gsStyle?.plateColor || (\2))'),
+    (r'(textObjectName: "policeCaptionSourceLine"\s*\n\s*color: )(.+)', r'\1(gsStyle?.plateSecondaryColor || (\2))'),
+    (r'(readonly property int pxCaption: )(.+)', r'\1Math.round(\2 * (gsStyle?.scale ?? 1))'),
+    (r'(readonly property int pxSource: )(.+)', r'\1Math.round(\2 * (gsStyle?.scale ?? 1))'),
 )
-# Lyrics follow the caption colour and size.
 LYRICS_STYLE = (
-    (r'color:line\.current \? "#FAFAFA" : "#E5E5E5"(\s*\n\s*)style:Text\.Outline; styleColor:"#141418"',
-     r'color:line.current ? gsStyle.primaryColor : gsStyle.secondaryColor\1style:Text.Outline; styleColor:gsStyle.outlineColor'),
-    (r'font\.weight:Font\.Normal; color:"#E5E5E5"; style:Text\.Outline; styleColor:"#141418"',
-     'font.weight:Font.Normal; color:gsStyle.secondaryColor; style:Text.Outline; styleColor:gsStyle.outlineColor'),
-    (r'(\[\d+,\d+,\d+\]\[Math\.max\(0,Math\.min\(2,sizePreset\)\)\])', r'(\1*gsStyle.scale)'),
+    (r'color:line\.current \|\| root.chineseCaption\(text\) \? "#FAFAFA" : "#E5E5E5"',
+     'color:line.current ? gsStyle?.primaryColor ?? "white" : gsStyle?.secondaryColor ?? "white"'),
+    (r'color:root.chineseCaption\(text\) \? "#FAFAFA" : "#E5E5E5"; strongOutline:',
+     'color:gsStyle?.secondaryColor ?? "white"; strongOutline:'),
+    (r'(\[\d+,\d+,\d+\]\[Math\.max\(0,Math\.min\(2,sizePreset\)\)\])', r'(\1*(gsStyle?.scale ?? 1))'),
 )
 
 
@@ -172,25 +166,22 @@ def patch_police(source: str) -> tuple[str, list[str]]:
     source, n = wrap_measures(source)
     if n < 10:
         problems.append(f'only {n} width measurements found')
-    if source.count(LABEL_COLUMN) != 1:
-        problems.append('label column width not found')
-    widths = ', '.join(f'metaMetrics.advanceWidth(gsTr.t("{label}"))' for label in COLUMN_LABELS)
-    source = source.replace(LABEL_COLUMN, 'readonly property int labelColumnWidth: '
-                            f'Math.max(60, Math.ceil(Math.max({widths})) + 8)')
+    # Upstream now measures the label column dynamically, including translated widths.
     return source, problems
 
 
-# Caption style (hud_style.CaptionStyle, context property gsStyle): text colours and size table.
 CAPTION_STYLE = (
-    ('color: "#FAFAFA"', 'color: gsStyle.primaryColor', 1),
-    ('color: "#E5E5E5"', 'color: gsStyle.secondaryColor', 1),
-    ('styleColor: "#141418"', 'styleColor: gsStyle.outlineColor', 2),
-    ('[24,27,32][Math.max(0,Math.min(2,sizePreset))]', 'gsStyle.basePx', 1),
+    ('color: root.npc || root.chinesePrimary ? "#FAFAFA" : "#F5F5F5"',
+     'color: gsStyle ? gsStyle.primaryColor : "white"', 1),
+    ('color: root.chineseSecondary ? "#FAFAFA" : root.npc ? "#E5E5E5" : "#FFFFFF"',
+     'color: gsStyle ? gsStyle.secondaryColor : "white"', 1),
+    ('styleColor: "black"', 'styleColor: gsStyle ? gsStyle.outlineColor : "black"', 1),
+    ('[20,24,32][Math.max(0,Math.min(2,sizePreset))]', '(gsStyle ? gsStyle.basePx : 24)', 1),
     # The bottom band starts at a fixed 87.2% of the picture, which squeezes bilingual or larger
     # text. Let it grow upwards to fit the chosen size (the text stays anchored to the bottom).
     ('r.y+r.height*.872',
      'Math.min(r.y+r.height*.872, bottom-(9+(2+(secondary.length > 0 ? .8 : 0))*lineRatio'
-     '*gsStyle.basePx*Math.min(r.width/1920,r.height/1080)))', 1),
+     '*(gsStyle ? gsStyle.basePx : 24)*Math.min(r.width/1920,r.height/1080)))', 1),
 )
 
 
@@ -201,39 +192,44 @@ def patch_caption(source: str) -> tuple[str, list[str]]:
             problems.append(f'caption style {old!r} found {source.count(old)} times, expected {count}')
         source = source.replace(old, new)
     for label in ('"电台："', '"播客："', '"路人："'):
-        if source.count(label) != 1:
+        if source.count(f'qsTr({label})') != 1:
             problems.append(f'caption prefix {label} not found once')
-        source = source.replace(label, f'gsTr.t({label})')
+        source = source.replace(f'qsTr({label})', f'gsTr.t({label})')
     return source, problems
 
 
-PATCHES = {'PoliceChannelOverlay.qml': patch_police, 'GameSubCaption.qml': patch_caption,
+# Keep the locale available even when only music or police is active.
+def patch_root(source: str) -> tuple[str, list[str]]:
+    return _apply(source, [(r'(uiLocale: root.state.uiLocale .*)', r'\1\n        subtitleLocale: root.state.uiLocale || "zh-Hans"')], 'HUD')
+
+
+PATCHES = {'Hud.qml': patch_root, 'PoliceChannelOverlay.qml': patch_police, 'GameSubCaption.qml': patch_caption,
            'RadioLyricsOverlay.qml': patch_lyrics}
 
 
-def _fonts(source: str) -> str:
-    url = QUrl.fromLocalFile(str(paths.HUD_DIR / 'fonts')).toString()
-    return re.sub(r'(source:\s*")fonts/', lambda m: m.group(1) + url + '/', source)
+def _asset_urls(source: str) -> str:
+    url = QUrl.fromLocalFile(str(paths.HUD_DIR)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
+    return re.sub(r'"(fonts|icons)/', lambda m: f'"{url}/{m[1]}/', source)
 
 
 def patched_hud() -> tuple[Path | None, str]:
     """(path of the patched Hud.qml, '') or (None, reason) when the upstream QML cannot be patched."""
-    qml_files = sorted(paths.HUD_DIR.glob('*.qml'))
+    assets = sorted(p for p in paths.HUD_DIR.iterdir() if p.suffix in ('.qml', '.js'))
     digest = hashlib.sha1(f'v{PATCH_VERSION}|{paths.HUD_DIR}'.encode())
-    for f in qml_files:
+    for f in assets:
         digest.update(f.name.encode())
         digest.update(f.read_bytes())
     target = cache_root() / digest.hexdigest()[:16]
-    if (target / 'Hud.qml').is_file():
+    if all((target / f.name).is_file() for f in assets):
         return target / 'Hud.qml', ''
     problems = []
     texts = {}
-    for f in qml_files:
+    for f in assets:
         text = f.read_text('utf-8')
         if f.name in PATCHES:
             text, found = PATCHES[f.name](text)
             problems += [f'{f.name}: {p}' for p in found]
-        texts[f.name] = _fonts(text)
+        texts[f.name] = _asset_urls(text) if f.suffix == '.qml' else text
     missing = set(PATCHES) - set(texts)
     if missing:
         problems.append('missing ' + ', '.join(sorted(missing)))

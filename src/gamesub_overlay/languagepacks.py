@@ -65,7 +65,7 @@ def installed_pack(data_dir: Path, language: str) -> dict | None:
             continue
         if _meta(upstream[rid]).get('audio_revision') != entry.get('audio_revision'):
             continue  # stale: upstream audio changed since the pack was built
-        usable[library] = dict(entry, path=path)
+        usable[library] = dict(entry, path=path, language=language)
     return usable or None
 
 

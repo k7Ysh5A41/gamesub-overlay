@@ -32,6 +32,7 @@ class Settings:
     subtitle_language: str = ''  # '' = same as the interface language
     # Recognition libraries. Defaults keep CPU low: radio + music only (see docs/BENCHMARK.md).
     libraries: dict = field(default_factory=lambda: dict(radio=True, music=True, npc=False, police=False))
+    media_stereo_filter: bool = True
     police_fast_scan: bool = False
     npc_mode: int = 1            # 1 = completion, 0 = precision (same as Veyra)
     offset_ms: int = 0           # positive shows captions earlier
@@ -100,7 +101,9 @@ def write_enabled_manifest(settings: Settings, subtitle_pack: dict | None = None
         row['enabled'] = row.get('id') in enabled_ids and row.get('enabled', True)
         entry = by_resource.get(row.get('id'))
         if entry is not None:
-            row['subtitles'] = Path(os.path.relpath(entry['path'], source.parent)).as_posix()
+            # Choose this as an explicit locale so legacy community packs without
+            # a language meta field are not treated as English-only defaults.
+            row['subtitles'] = {entry['language']: Path(os.path.relpath(entry['path'], source.parent)).as_posix()}
     target = source.with_name('.overlay-resources.json')
     text = json.dumps(doc, ensure_ascii=False, indent=2) + '\n'
     try:

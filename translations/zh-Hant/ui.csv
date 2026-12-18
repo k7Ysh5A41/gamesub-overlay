@@ -29,6 +29,7 @@ Choose the GameSub database folder,選擇 GameSub 資料庫資料夾
 Choose a HUD layout file,選擇 HUD 版面檔案
 Recognition libraries,辨識庫
 "Fast police scan (finds calls sooner, about 0.3 more CPU cores)",警頻快速檢索（更快發現，多約 0.3 核）
+Filter off-centre radio and music,過濾明顯偏向單側的電台和音樂
 Pedestrian mode,路人模式
 Record while testing,同時錄音（測試用）
 Language,語言

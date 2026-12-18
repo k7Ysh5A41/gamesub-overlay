@@ -29,6 +29,7 @@ Choose the GameSub database folder,Elegir la carpeta de la base de datos GameSub
 Choose a HUD layout file,Elegir un archivo de diseño del HUD
 Recognition libraries,Bibliotecas de reconocimiento
 "Fast police scan (finds calls sooner, about 0.3 more CPU cores)","Búsqueda policial rápida (detecta antes, unos 0,3 núcleos más)"
+Filter off-centre radio and music,Filtrar radio y música descentradas
 Pedestrian mode,Modo de peatones
 Record while testing,Grabar mientras pruebas
 Language,Idioma

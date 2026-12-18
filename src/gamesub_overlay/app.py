@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 import queue
 import threading
+import tempfile
 import time
 
 from PySide6.QtCore import QTimer, QUrl
@@ -66,6 +67,8 @@ class OverlayApp:
         self.replay_start = replay_start
         self.loop = loop
         self.demo_mode = demo_mode
+        # Preserve story-song progress across worker restarts, never across game sessions.
+        self._mission_session = tempfile.TemporaryDirectory(prefix='gamesub-')
         self.source = None
         self.worker: Worker | None = None
         self.status = ''
@@ -153,8 +156,9 @@ class OverlayApp:
         elif lang == 'en':
             self.state.force_original = True
         else:
-            covered = set(self.subtitle_pack or {})
-            self.state.original_only = set(LIBRARIES) - covered
+            # The worker validates locale, schema and audio revision before choosing
+            # a drop-in, manifest or community pack. It emits originals on fallback.
+            self.state.original_only = set()
         self.state.revision += 1
 
     def _untranslated_file(self) -> Path:
@@ -267,6 +271,10 @@ class OverlayApp:
 
     def start(self):
         self.stop()
+        if self.demo_mode:
+            self._apply_subtitle_language()
+            self._next_demo()
+            return
         if self.settings.data_dir:   # compile community translations if they changed (no-op otherwise)
             subpack.ensure_built(Path(self.settings.data_dir), self.subtitle_language)
         self._apply_subtitle_language()
@@ -290,8 +298,8 @@ class OverlayApp:
                  'replay' if self.replay else 'follows the default' if self.settings.device is None else 'chosen')
         lang = self.subtitle_language
         try:
-            self.worker = Worker(self.settings, self.source, 'zh-Hant' if lang == 'zh-Hant' else 'zh-Hans',
-                                 subtitle_pack=self.subtitle_pack)
+            self.worker = Worker(self.settings, self.source, lang, subtitle_pack=self.subtitle_pack,
+                                 mission_session=Path(self._mission_session.name) / 'mission.json')
         except Exception as exc:
             self._set_status(tr('Could not start the recognition backend: {error}', error=exc))
             self._notify(self.status, warning=True)
@@ -463,7 +471,7 @@ class OverlayApp:
     def _next_demo(self):
         kind = demo.DEMO_KINDS[self._demo_index % len(demo.DEMO_KINDS)]
         self._demo_index += 1
-        sample = demo.sample_state(kind)
+        sample = demo.sample_state(kind, self.subtitle_language)
         self.state.caption = sample.get('caption')
         self.state.music = sample.get('music')
         self.state.police = sample.get('policeStatus')
@@ -626,6 +634,8 @@ class OverlayApp:
         libs.addSeparator()
         self._check(libs, tr('Fast police scan (finds calls sooner, about 0.3 more CPU cores)'), s.police_fast_scan,
                     lambda on: self.set_and_restart(police_fast_scan=on))
+        self._check(libs, tr('Filter off-centre radio and music'), s.media_stereo_filter,
+                    lambda on: self.set_and_restart(media_stereo_filter=on))
         npc = libs.addMenu(tr('Pedestrian mode'))
         self._radio_group(npc, [(1, tr('Completion (default)')), (0, tr('Precision (fewer false matches)'))],
                           s.npc_mode, self.set_npc_mode)
@@ -643,11 +653,13 @@ class OverlayApp:
         options = [('', tr('Same as interface ({language})', language=current_ui))]
         codes = list(i18n.SUBTITLE_LANGUAGES)
         codes += [c for c in subpack.languages_with_translations() if c not in codes]
+        local = database.pack_languages(Path(s.data_dir)) if s.data_dir else set()
+        codes += sorted(local - set(codes))
         for code in codes:
             label = i18n.language_name(code)
             if code == 'en':
                 label += ' ' + tr('(original lines)')
-            elif code not in ('zh-Hans', 'zh-Hant') and installed_pack(Path(s.data_dir), code) is None:
+            elif code not in ('zh-Hans', 'zh-Hant') and code not in local and installed_pack(Path(s.data_dir), code) is None:
                 label += ' ' + tr('(not installed, shows English)')
             options.append((code, label))
         self._radio_group(sub, options, s.subtitle_language, self.set_subtitle_language)

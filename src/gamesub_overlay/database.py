@@ -7,6 +7,7 @@ resources.json plus prepare-ready.txt. We run that step for the user in the back
 """
 
 import os
+import re
 from pathlib import Path
 import shutil
 
@@ -21,6 +22,17 @@ REQUEST = 'prepare-needed.txt'
 READY = 'prepare-ready.txt'
 MANIFEST = 'resources.json'
 NEEDED_FREE_BYTES = 12 * 1024 ** 3
+
+
+def pack_languages(root: Path) -> set[str]:
+    """Discover Veyra drop-ins without importing the recognition engine into Qt."""
+    try:
+        return {p.name for p in (root / 'languages').iterdir()
+                if re.fullmatch(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}', p.name)
+                and not p.is_symlink() and p.is_dir()
+                and any((p / f'{rid}.sqlite').is_file() for rid in ('radio', 'music', 'npc', 'police_unified'))}
+    except OSError:
+        return set()
 
 
 def _is_root(folder: Path) -> bool:

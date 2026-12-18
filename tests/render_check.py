@@ -25,13 +25,18 @@ st = HudState(Settings(libraries=dict(radio=True, music=True, npc=True, police=T
 if language == 'zh-Hant':
     st.convert = hud_i18n.traditional().translate
     st.convert_libraries = {'npc', 'police'}
-for kind in demo.DEMO_KINDS:
-    s = demo.sample_state(kind)
+assert win.patched, win.patch_problem
+for kind in (*demo.DEMO_KINDS, 'mission'):
+    s = demo.sample_state('music' if kind == 'mission' else kind, language)
+    if kind == 'mission':
+        s['music']['lyricsSource'] = 'mission'
     st.caption, st.music, st.police = s.get('caption'), s.get('music'), s.get('policeStatus')
     win.set_state(st.snapshot())
     QTest.qWait(600)
     img = win.grabWindow()
-    img.save(str(out / f'{kind}-{language}.png'))
+    assert win.has_content and not img.isNull(), kind
+    assert img.save(str(out / f'{kind}-{language}.png'))
     print(kind, 'hasContent=', win.has_content, img.width(), img.height())
 print('warnings:', win.warnings)
 print('untranslated:', sorted(translator.core.unknown))
+assert not win.warnings, win.warnings

@@ -62,7 +62,8 @@ class HudWindow(QQuickView):
                 self.patch_problem = 'patched HUD failed to load: ' + '; '.join(self.warnings[-3:])
                 self.setSource(QUrl())
                 self.engine().clearComponentCache()
-                self.setSource(QUrl.fromLocalFile(str(paths.HUD_QML)))
+                qml = paths.HUD_QML
+                self.setSource(QUrl.fromLocalFile(str(qml)))
                 hud = self.rootObject()
             if hud is None or hud.property('hudApiVersion') != 1:
                 raise RuntimeError('无法加载 HUD（upstream/hud/Hud.qml）：' + '; '.join(self.warnings[-3:]))
@@ -70,7 +71,8 @@ class HudWindow(QQuickView):
         self.patched = qml != paths.HUD_QML
 
     def set_state(self, state: dict):
-        self.hud.setProperty('hudState', state)
+        # Tell the standalone HUD to use our translated labels even in music-only scenes.
+        self.hud.setProperty('hudState', dict(state, uiLocale=self.translator.language))
 
     @property
     def has_content(self) -> bool:

@@ -43,7 +43,7 @@ def test_title_case():
 def test_patches_apply_to_upstream_hud():
     police, problems = hud_patch.patch_police((paths.HUD_DIR / 'PoliceChannelOverlay.qml').read_text('utf-8'))
     assert problems == []
-    assert 'advanceWidth(singleLine)' in police                      # subtitle measurements untouched
+    assert 'metrics.advanceWidth(line+ch)' in police                      # subtitle measurements untouched
     caption, problems = hud_patch.patch_caption((paths.HUD_DIR / 'GameSubCaption.qml').read_text('utf-8'))
     assert problems == [] and 'gsTr.t("电台：")' in caption
 
@@ -84,3 +84,38 @@ def test_caption_style_patch_and_colours():
     assert style.primaryColor == '#123456' and style.basePx == 20.0
     style.update('not a colour', 99)
     assert style.primaryColor == '#FAFAFA' and style.basePx == 27.0
+
+
+def test_mission_lyrics_reach_hud_and_expire(monkeypatch):
+    from gamesub_overlay import hudstate
+    from gamesub_overlay.config import Settings
+    monkeypatch.setattr(hudstate, 'clock_us', lambda: 1000)
+    state = hudstate.HudState(Settings())
+    song = dict(audio_id='test', title='Test', current_index=1, valid_until_us=1500,
+                cues=[dict(index=1, start_seconds=0, end_seconds=3, original='Line')],
+                lyrics_source='mission')
+    state.apply(dict(event='music', music=song))
+    assert state.snapshot()['music']['lyricsSource'] == 'mission'
+    state.apply(dict(event='music', music={**song, 'lyrics_source': 'radio'}))
+    assert state.snapshot()['music']['lyricsSource'] == 'radio'
+    monkeypatch.setattr(hudstate, 'clock_us', lambda: 1500)
+    state.expire()
+    assert state.snapshot()['music'] is None
+
+
+def test_cache_includes_script_and_tracks_changes(tmp_path, monkeypatch):
+    from shutil import copytree
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    hud = tmp_path / 'test #hud'
+    copytree(paths.HUD_DIR, hud, ignore=lambda *args: ['fonts', 'icons', 'hud-preview'])
+    monkeypatch.setattr(paths, 'HUD_DIR', hud)
+    cached, problem = hud_patch.patched_hud()
+    assert not problem
+    js = hud / 'HudLanguage.js'
+    assert cached.with_name(js.name).read_bytes() == js.read_bytes()
+    assert '%23hud/icons/' in cached.with_name('PoliceChannelOverlay.qml').read_text('utf-8')
+    assert '"fonts/' not in cached.with_name('MissionLyric.qml').read_text('utf-8')
+    js.write_text('// new version', 'utf-8')
+    changed, problem = hud_patch.patched_hud()
+    assert not problem and changed != cached
+    assert changed.with_name(js.name).read_text('utf-8') == '// new version'

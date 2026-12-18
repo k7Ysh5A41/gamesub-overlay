@@ -43,7 +43,8 @@ def frame(kind: int, epoch: int, playout_us: int = 0, payload: bytes = b'') -> b
 class Worker:
     """One backend process bound to one audio source. Events are read with poll_events()."""
 
-    def __init__(self, settings: Settings, source, language: str = 'zh-Hans', subtitle_pack: dict | None = None):
+    def __init__(self, settings: Settings, source, language: str = 'zh-Hans', subtitle_pack: dict | None = None,
+                 mission_session=None):
         self.settings = settings
         self.source = source
         self.events: queue.Queue[dict] = queue.Queue()
@@ -70,6 +71,8 @@ class Worker:
         env['PYTHONIOENCODING'] = 'utf-8'
         env['OPENBLAS_NUM_THREADS'] = '1'
         env['OMP_NUM_THREADS'] = '1'
+        if mission_session:
+            env['GAMESUB_MISSION_SESSION'] = str(mission_session)
         env['GAMESUB_OBS_PORT'] = '0'
         if paths.COMPAT_DLL.is_file():
             env['GAMESUB_COMPAT_LIBRARY'] = str(paths.COMPAT_DLL)
@@ -141,6 +144,7 @@ class Worker:
     def _config_payload(self) -> bytes:
         s = self.settings
         cfg = dict(protocol=PROTOCOL_PCM if self._native_pcm else PROTOCOL_V1, offset_ms=s.offset_ms,
+                   media_stereo_filter=s.media_stereo_filter,
                    npc_mode='completion' if s.npc_mode == 1 else 'precision',
                    npc_mode_revision=self.npc_mode_revision, caption_size=max(0, min(2, s.size)),   # the backend knows 0-2; larger/smaller sizes are ours
                    caption_position=['belowOfficial', 'top', 'aboveOfficial'].index(s.position)
