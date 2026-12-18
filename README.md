@@ -192,7 +192,7 @@ This project is released under **[GPL-3.0](LICENSE)** and would not exist withou
 
 The code in `upstream/` is an unmodified copy of the upstream project, copyright its authors; see `upstream/UPSTREAM.json`.
 The LocalizationPlus author distributes the database separately from the source tree. Details in [NOTICE.md](NOTICE.md). Third-party licenses shipped with the portable build are in
-`runtime\LICENSE.txt` and `runtime\Lib\site-packages\*.dist-info`.
+`runtime\LICENSE.txt` and `libs\*.dist-info`.
 
 > Not affiliated with Rockstar Games, Take-Two Interactive or the Veyra project. GTA and related names are trademarks of their respective owners.
 

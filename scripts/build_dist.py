@@ -5,7 +5,8 @@
 Layout of the result (paths.ROOT is the top folder, exactly as in a source checkout):
 
     GameSubOverlay.exe          no-console launcher (launcher/), starts runtime\\pythonw.exe -m gamesub_overlay
-    runtime/                    CPython 3.12 (the uv-managed build the project is tested with) + site-packages
+    runtime/                    CPython 3.12 (the uv-managed build the project is tested with)
+    libs/                       bundled wheels shared with isolated police discovery processes
     src/gamesub_overlay/        this project
     upstream/                   vendored backend and HUD, unmodified
     native-bin/                 recognition DLLs + the VC++ runtime they need
@@ -30,7 +31,7 @@ PYTHON = '3.12.13'
 
 # Parts of the runtime and of the wheels the overlay never uses (globs relative to their folder).
 RUNTIME_DROP = ['Scripts', 'include', 'libs', 'tcl', 'Lib/idlelib', 'Lib/tkinter', 'Lib/turtledemo', 'Lib/ensurepip',
-                'Lib/lib2to3', 'Lib/pydoc_data', 'Lib/test', 'Lib/venv', 'Lib/EXTERNALLY-MANAGED',
+                'Lib/lib2to3', 'Lib/pydoc_data', 'Lib/test', 'Lib/venv', 'Lib/site-packages', 'Lib/EXTERNALLY-MANAGED',
                 'DLLs/_tkinter.pyd', 'DLLs/tcl*.dll', 'DLLs/tk*.dll', 'DLLs/_test*.pyd', 'DLLs/*.lib']
 PYSIDE_DROP = [
     '*.exe', 'doc', 'glue', 'include', 'metatypes', 'scripts', 'support', 'typesystems', 'opengl32sw.dll',
@@ -124,12 +125,11 @@ def main():
     runtime = dist / 'runtime'
     shutil.copytree(find_python(), runtime, ignore=ignore_junk)
     drop(runtime, RUNTIME_DROP)
-    site = runtime / 'Lib' / 'site-packages'
-    if site.exists():
-        shutil.rmtree(site)
+    # The isolated police child filters site-packages and accepts <distribution>/libs.
+    site = dist / 'libs'
     site.mkdir()
     (runtime / 'python312._pth').write_text('\n'.join([
-        'python312.zip', 'DLLs', 'Lib', 'Lib/site-packages', '../src', '../upstream/gamesub/python', 'import site',
+        'python312.zip', 'DLLs', 'Lib', '../libs', '../src', '../upstream/gamesub/python', 'import site',
         '']), 'utf-8')
 
     # 2. Locked dependencies (exactly the versions in uv.lock), binary wheels only
@@ -170,7 +170,19 @@ def main():
 
     # 4. Precompile so the first start is quick even from a read-only folder
     run(runtime / 'python.exe', '-m', 'compileall', '-q', '-j', '0', '-x', r'[\\/]tests?[\\/]',
-        runtime / 'Lib', dist / 'src', dist / 'upstream' / 'gamesub' / 'python')
+        runtime / 'Lib', site, dist / 'src', dist / 'upstream' / 'gamesub' / 'python')
+
+    # Normal imports can succeed while the isolated police process silently falls back.
+    run(runtime / 'python.exe', '-I', '-S', '-B', '-c', """
+from pathlib import Path
+from gamesub import police_discovery_process as discovery
+import numpy
+
+app = Path(discovery.__file__).resolve().parent.parent
+roots = discovery._dependency_roots(app)
+if str(Path(numpy.__file__).resolve().parent.parent) not in roots:
+    raise SystemExit(f'Bundled NumPy is outside the police discovery dependency roots: {roots}')
+""")
 
     size = sum(f.stat().st_size for f in dist.rglob('*') if f.is_file())
     print(f'{dist}: {size / 2**20:.0f} MB, {sum(1 for _ in dist.rglob("*"))} files')

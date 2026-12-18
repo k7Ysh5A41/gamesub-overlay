@@ -37,4 +37,4 @@ Notes
 
 Source code, issues and translations: https://github.com/k7Ysh5A41/gamesub-overlay
 License: GPL-3.0 (see LICENSE and NOTICE.md). Third-party licenses are in runtime\LICENSE.txt and in the
-*.dist-info folders under runtime\Lib\site-packages.
+*.dist-info folders under libs.
