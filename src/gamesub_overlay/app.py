@@ -77,7 +77,8 @@ class OverlayApp:
         self.state = HudState(settings)
         self.translator = hud_i18n.HudTranslator(self.subtitle_language, settings.data_dir or None)
         self.caption_style = hud_style.CaptionStyle(settings.caption_color, settings.size)
-        self.window = overlay.HudWindow(self.translator, self.caption_style)
+        self.window = overlay.HudWindow(self.translator, self.caption_style, settings.hud_revision)
+        self._updating_resources = False
         self._pushed_revision = -1
         self._last_police_push = 0
         self._target_hwnd = None
@@ -205,10 +206,9 @@ class OverlayApp:
 
     def _ask_for_database(self):
         box = QMessageBox(QMessageBox.Icon.Information, APP, tr(
-            'Subtitles need the LocalizationPlus database (about 2.2 GB to download, 7 GB once prepared).\n\n'
-            '1. Download the four database ZIP files (Radio, Music, NPC, Police) from the download page.\n'
-            '2. Extract all of them into one folder, for example D:\\GameSub.\n'
-            '3. Choose that folder here. It is prepared automatically the first time (a few minutes).'))
+            'Choose an existing GameSub folder or download a database. The standard download is 2.2 GB. '
+            'The full download includes updated police data and story lyrics.'))
+        full = box.addButton(tr('Full database and story lyrics…'), QMessageBox.ButtonRole.ActionRole)
         choose = box.addButton(tr('Choose folder…'), QMessageBox.ButtonRole.AcceptRole)
         install = box.addButton(tr('Download and verify…'), QMessageBox.ButtonRole.ActionRole)
         page = box.addButton(tr('Open the download page'), QMessageBox.ButtonRole.ActionRole)
@@ -219,22 +219,30 @@ class OverlayApp:
             if box.clickedButton() is page:
                 QDesktopServices.openUrl(QUrl(database.DOWNLOAD_PAGE))
                 continue
-            if box.clickedButton() is install:
+            if box.clickedButton() is full:
+                self.download_database(full=True)
+            elif box.clickedButton() is install:
                 self.download_database()
             elif box.clickedButton() is choose:
                 self.choose_data_dir()
             return
 
-    def download_database(self):
+    def download_database(self, *, full=False):
         """Keep the active folder until the new release has finished preparing."""
         if self._downloading or self._prepare_job:
+            return
+        if full and QMessageBox.question(None, APP, tr(
+                'Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? '
+                'Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.'),
+                defaultButton=QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         folder = QFileDialog.getExistingDirectory(None, tr('Choose a folder for a new database'))
         if not folder:
             return
         parent = Path(folder)
-        if database.low_space(parent):
-            QMessageBox.warning(None, APP, tr('At least 12 GB of free space is required.'))
+        if database.low_space(parent, full=full):
+            QMessageBox.warning(None, APP, tr('At least 14 GiB of free space is required.') if full
+                                else tr('At least 12 GB of free space is required.'))
             return
         self._downloading = True
         dialog = QProgressDialog(tr('Checking for database updates…'), tr('Cancel'), 0, 0)
@@ -254,9 +262,9 @@ class OverlayApp:
 
         def run():
             try:
-                version, files = download.latest()
+                version, files = download.full_release() if full else download.latest()
                 progress(version, 0, sum(f.size for f in files))
-                target = download.install(parent, version, files, progress, cancelled=cancelled.is_set)
+                target = download.install(parent, version, files, progress, cancelled=cancelled.is_set, full=full)
                 events.put(('ready', target))
             except Exception as exc:
                 events.put(('error', str(exc)))
@@ -267,6 +275,10 @@ class OverlayApp:
                 if event == 'progress':
                     if not cancelled.is_set():
                         name, done, total = data
+                        if name == 'ZIP':
+                            dialog.setRange(0, 0)
+                            dialog.setLabelText(tr('Extracting verified database files…'))
+                            continue
                         dialog.setMaximum(1000)
                         dialog.setLabelText(f'{name}   {done // 1048576} / {total // 1048576} MiB')
                         dialog.setValue(done * 1000 // total)
@@ -317,6 +329,19 @@ class OverlayApp:
             self._notify(self.status, self._popup_menu, warning=True)
 
     # -- updates -----------------------------------------------------------------------
+    def update_component(self, kind):
+        from . import component_dialog
+        if self._updating_resources or self._downloading or self._prepare_job:
+            return
+        self._updating_resources = True
+        try:
+            component_dialog.run(self, kind)
+        except Exception as exc:
+            log.exception('component update failed')
+            QMessageBox.warning(None, APP, tr('Update failed: {error}', error=str(exc)[:500]))
+        finally:
+            self._updating_resources = False
+
     def _check_for_update(self, manual=False):
         if not manual and (not self.settings.check_updates
                            or time.time() - self.settings.last_update_check < updates.CHECK_EVERY_S):
@@ -634,14 +659,26 @@ class OverlayApp:
             return
         self.set_and_restart(data_dir=str(root))
 
+    def open_layout_editor(self):
+        from .hud_patch import layout_editor
+        try:
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(layout_editor()))):
+                raise OSError(tr('Could not open the layout editor.'))
+        except OSError as exc:
+            QMessageBox.warning(None, APP, str(exc))
+
     def choose_layout(self):
         path, _ = QFileDialog.getOpenFileName(None, tr('Choose a HUD layout file'), '', 'hud-layout.json (*.json)')
-        self.settings.custom_layout = path or ''
+        if not path:
+            return
+        layout = load_custom_layout(path)
+        if layout is None:
+            QMessageBox.warning(None, APP, tr('Invalid layout. Your current layout was kept.'))
+            return
+        self.settings.custom_layout = path
         self.save()
-        self.state.custom_layout = load_custom_layout(self.settings.custom_layout)
+        self.state.custom_layout = layout
         self.state.revision += 1
-        if path and self.state.custom_layout is None:
-            QMessageBox.warning(None, APP, tr('The layout file is not valid; the built-in layout is used.'))
 
     def choose_layout_clear(self):
         self.settings.custom_layout = ''
@@ -711,6 +748,8 @@ class OverlayApp:
         libs.addSeparator()
         self._check(libs, tr('Fast police scan (finds calls sooner, about 0.3 more CPU cores)'), s.police_fast_scan,
                     lambda on: self.set_and_restart(police_fast_scan=on))
+        self._check(libs, tr('Run police search in the recognition process (for slow startup)'),
+                    s.police_in_process, lambda on: self.set_and_restart(police_in_process=on))
         self._check(libs, tr('Filter off-centre radio and music'), s.media_stereo_filter,
                     lambda on: self.set_and_restart(media_stereo_filter=on))
         npc = libs.addMenu(tr('Pedestrian mode'))
@@ -776,6 +815,7 @@ class OverlayApp:
                               police_position=v if v in ('topLeft', 'bottomRight') else s.police_position,
                               police_status_position=v if v in ('topLeft', 'bottomRight') else s.police_status_position))
         self._check(disp, tr('Reduce motion'), s.reduced_motion, lambda on: self.set_display(reduced_motion=on))
+        disp.addAction(tr('Open HUD layout editor…'), self.open_layout_editor)
         disp.addAction(tr('Use a custom layout file…'), self.choose_layout)
         if s.custom_layout:
             disp.addAction(tr('Stop using the custom layout'), self.choose_layout_clear)
@@ -814,7 +854,9 @@ class OverlayApp:
 
         m.addSeparator()
         m.addAction(tr('Database folder…'), self.choose_data_dir).setEnabled(not self._prepare_job)
-        m.addAction(tr('Download and verify…'), self.download_database).setEnabled(
+        m.addAction(tr('Download and verify…'), lambda: self.download_database()).setEnabled(
+            not self._downloading and not self._prepare_job and not self.demo_mode)
+        m.addAction(tr('Full database and story lyrics…'), lambda: self.download_database(full=True)).setEnabled(
             not self._downloading and not self._prepare_job and not self.demo_mode)
         m.addAction(tr('Open the recordings folder'), lambda: self._open(self.record_dir()))
         m.addAction(tr('Open the settings folder'), lambda: self._open(settings_dir()))
@@ -823,6 +865,14 @@ class OverlayApp:
         if self._update:
             m.addAction(tr('Download version {version}…', version=self._update[0]), self._open_update_page)
         upd = m.addMenu(tr('Updates'))
+        available = not (self._downloading or self._prepare_job or self._updating_resources)
+        data_ready = available and not self.demo_mode and bool(s.data_dir) and database.is_ready(Path(s.data_dir))
+        upd.addAction(tr('Update subtitles…'), lambda: self.update_component('subtitles')).setEnabled(data_ready)
+        upd.addAction(tr('Update fingerprints…'), lambda: self.update_component('recognition')).setEnabled(data_ready)
+        upd.addAction(tr('Update HUD…'), lambda: self.update_component('hud')).setEnabled(available)
+        if s.hud_revision:
+            upd.addAction(tr('Restore bundled HUD'), lambda: self.update_component('restore')).setEnabled(available)
+        upd.addSeparator()
         self._check(upd, tr('Check for new versions automatically'), s.check_updates,
                     lambda on: self.set_display(check_updates=on))
         upd.addAction(tr('Check now'), lambda: self._check_for_update(manual=True))

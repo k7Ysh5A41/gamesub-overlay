@@ -25,14 +25,19 @@ def load_custom_layout(path: str):
         layout = json.loads(p.read_text('utf-8'))
     except (OSError, ValueError):
         return None
-    if layout.get('version') != 1:
+    if not isinstance(layout, dict) or type(layout.get('version')) is not int or layout['version'] != 1:
         return None
-    modules = layout.get('modules') or {}
+    modules = layout.get('modules')
+    if not isinstance(modules, dict):
+        return None
     for name in ('dialogue', 'npc', 'lyrics', 'policeStatus', 'policeRadio'):
         placement = modules.get(name)
-        if not isinstance(placement, dict) or not all(
-                isinstance(placement.get(k), (int, float)) for k in ('x', 'y', 'scale')):
+        if not isinstance(placement, dict):
             return None
+        for key, low, high in [('x', 0, 1), ('y', 0, 1), ('scale', .5, 2), ('width', .5, 1.5)]:
+            value = placement.get(key, 1 if key == 'width' else None)
+            if type(value) not in (float, int) or not low <= value <= high:
+                return None
     return layout
 
 

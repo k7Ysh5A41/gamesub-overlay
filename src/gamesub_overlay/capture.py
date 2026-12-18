@@ -161,10 +161,16 @@ class FileSource(_Source):
         self._file.seek(int(start * self.rate))
         self._loop = loop
         self._stop = threading.Event()
+        self._play = threading.Event()
         self._thread = threading.Thread(target=self._run, name='FileSource', daemon=True)
         self._thread.start()
 
+    def begin_playback(self):
+        """Start the replay clock only after the selected recognition libraries have opened."""
+        self._play.set()
+
     def _run(self):
+        self._play.wait()
         frames = self.rate // 100
         anchor = clock_us()
         sent = 0
@@ -188,6 +194,7 @@ class FileSource(_Source):
 
     def close(self):
         self._stop.set()
+        self._play.set()
         self._thread.join(2)
         self._file.close()
         super().close()

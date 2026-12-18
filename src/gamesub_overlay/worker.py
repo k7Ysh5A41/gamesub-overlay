@@ -17,7 +17,7 @@ import threading
 import time
 
 from . import paths
-from .capture import Block, clock_us
+from .capture import Block, FileSource, clock_us
 from .config import Settings, write_enabled_manifest
 from .i18n import tr
 
@@ -74,12 +74,12 @@ class Worker:
         if mission_session:
             env['GAMESUB_MISSION_SESSION'] = str(mission_session)
         env['GAMESUB_OBS_PORT'] = '0'
-        if paths.COMPAT_DLL.is_file():
+        if sys.platform == 'win32' and paths.COMPAT_DLL.is_file():
             env['GAMESUB_COMPAT_LIBRARY'] = str(paths.COMPAT_DLL)
             # Upstream only auto-enables isolated police discovery when the DLL sits
             # next to its package; we keep the DLL apart, so opt in explicitly.
-            env.setdefault('GAMESUB_GROUPED_COMPAT', 'process')
-        if paths.STREAM_DLL.is_file():
+            env.setdefault('GAMESUB_GROUPED_COMPAT', '1' if settings.police_in_process else 'process')
+        if sys.platform == 'win32' and paths.STREAM_DLL.is_file():
             env['GAMESUB_STREAM_NATIVE_DLL'] = str(paths.STREAM_DLL)
         env['GAMESUB_POLICE_FAST_SCAN'] = '1' if settings.police_fast_scan else '0'
         python, extra_env = paths.background_python()
@@ -248,6 +248,17 @@ class Worker:
             tail = self._stderr_tail.decode('utf-8', 'replace').strip().splitlines()[-3:]
             self._fail(tr('The recognition process exited ({code})', code=code) + (': ' + ' '.join(tail) if tail else ''))
 
+    def _start_audio(self):
+        with self._lock:
+            if self.ready or self._stop.is_set():
+                return
+            self.ready = True
+            self.startup_s = time.monotonic() - self._started
+            self._config_pending = True
+            if isinstance(self.source, FileSource):
+                self.source.begin_playback()
+            self._lock.notify_all()
+
     def _handle(self, event: dict):
         kind = event.get('event')
         if kind == 'credit':
@@ -257,12 +268,9 @@ class Worker:
                 self._lock.notify_all()
             return
         if kind == 'ready':
-            with self._lock:
-                self._native_pcm = PROTOCOL_PCM in event.get('audio_protocols', [])
-                self.ready = True
-                self.startup_s = time.monotonic() - self._started
-                self._config_pending = True
-                self._lock.notify_all()
+            self._native_pcm = PROTOCOL_PCM in event.get('audio_protocols', [])
+            if not event.get('reports_resource_status') or not isinstance(self.source, FileSource):
+                self._start_audio()
         elif kind == 'error':
             issues = event.get('issues') or []
             detail = '；'.join(f"{i.get('channel')}: {i.get('message') or i.get('part')}" for i in issues)
@@ -271,6 +279,8 @@ class Worker:
         elif kind == 'resource_status':
             loading, loaded = event.get('loading', 0), event.get('loaded', 0)
             issues = event.get('issues') or []
+            if loaded and not loading and not self.ready:
+                self._start_audio()
             self.status = (tr('Loading subtitle resources…') if loading else tr('Listening') if loaded
                            else tr('No subtitle resources available'))
             if issues:

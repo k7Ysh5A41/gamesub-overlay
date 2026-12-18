@@ -19,7 +19,7 @@ WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_EX_LAYERED = 0x80, 0x0
 
 
 class HudWindow(QQuickView):
-    def __init__(self, translator=None, style=None):
+    def __init__(self, translator=None, style=None, revision=''):
         super().__init__()
         self.setFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                       | Qt.WindowType.Tool | Qt.WindowType.WindowTransparentForInput
@@ -33,6 +33,7 @@ class HudWindow(QQuickView):
         self.hud = None
         self.patch_problem = ''
         self.style = style
+        self.revision = revision
         self.load(translator)
 
     def load(self, translator=None):
@@ -46,9 +47,22 @@ class HudWindow(QQuickView):
         if self.style is None:
             self.style = CaptionStyle()
         qml = paths.HUD_QML
-        patched, self.patch_problem = patched_hud()
+        from .hud_updates import directory
+        try:
+            patched, self.patch_problem = patched_hud(directory(self.revision) if self.revision else None)
+        except (ValueError, OSError) as exc:
+            if not self.revision:
+                raise
+            patched, self.patch_problem = None, str(exc)
+        if self.revision and patched is None:
+            patched, _ = patched_hud()
+            self.revision = ''
         if patched is not None:
             qml = patched
+        # Keep context properties alive until the QML scene has been destroyed.
+        for obj in (translator, self.style):
+            if obj.parent() is None:
+                obj.setParent(self)
         self.translator = translator
         self.rootContext().setContextProperty('gsTr', translator)
         self.rootContext().setContextProperty('gsStyle', self.style)
@@ -59,6 +73,7 @@ class HudWindow(QQuickView):
         hud = self.rootObject()
         if hud is None or hud.property('hudApiVersion') != 1:
             if qml != paths.HUD_QML:       # never lose the overlay because of our patch
+                self.revision = ''
                 self.patch_problem = 'patched HUD failed to load: ' + '; '.join(self.warnings[-3:])
                 self.setSource(QUrl())
                 self.engine().clearComponentCache()

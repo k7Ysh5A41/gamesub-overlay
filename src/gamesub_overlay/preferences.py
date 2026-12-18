@@ -22,7 +22,7 @@ class Preferences(QDialog):
         self.language = language
         self.values = {}
         self.state = HudState(replace(settings, libraries=dict.fromkeys(LIBRARIES, True)))
-        self.view = HudWindow(HudTranslator(language))
+        self.view = HudWindow(HudTranslator(language), revision=settings.hud_revision)
         self.view.setFlags(Qt.WindowType.Widget)
         self.view.setColor(QColor('#354150'))
         preview = QWidget.createWindowContainer(self.view, self)

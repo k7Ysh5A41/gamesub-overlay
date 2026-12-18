@@ -9,15 +9,8 @@ Song lyrics,歌曲歌詞
 Pedestrian NPCs (more CPU),路人 NPC（較耗 CPU）
 Police radio (more CPU and memory),警用頻道（較耗 CPU 與記憶體）
 No database folder set,未設定資料庫資料夾
-"Subtitles need the LocalizationPlus database (about 2.2 GB to download, 7 GB once prepared).
-
-1. Download the four database ZIP files (Radio, Music, NPC, Police) from the download page.
-2. Extract all of them into one folder, for example D:\GameSub.
-3. Choose that folder here. It is prepared automatically the first time (a few minutes).","字幕需要 LocalizationPlus 資料庫（下載約 2.2 GB，準備後約 7 GB）。
-
-1. 在下載頁下載四個資料庫 ZIP（電台、歌曲、路人、警情）。
-2. 把它們全部解壓縮到同一個資料夾，例如 D:\GameSub。
-3. 在這裡選擇那個資料夾。第一次會自動準備（需要幾分鐘）。"
+Choose an existing GameSub folder or download a database. The standard download is 2.2 GB. The full download includes updated police data and story lyrics.,選擇已有的 GameSub 目錄或下載數據庫。標準版下載約 2.2 GB，完整版含更新的警方庫和劇情歌詞。
+Full database and story lyrics…,完整數據庫與劇情歌詞…
 Choose folder…,選擇資料夾…
 Download and verify…,下載並驗證資料庫…
 Open the download page,開啟下載頁
@@ -33,6 +26,7 @@ Choose the GameSub database folder,選擇 GameSub 資料庫資料夾
 Choose a HUD layout file,選擇 HUD 版面檔案
 Recognition libraries,辨識庫
 "Fast police scan (finds calls sooner, about 0.3 more CPU cores)",警頻快速檢索（更快發現，多約 0.3 核）
+Run police search in the recognition process (for slow startup),在識別進程內搜索警頻（適用於啓動較慢的電腦）
 Filter off-centre radio and music,過濾明顯偏向單側的電台和音樂
 Pedestrian mode,路人模式
 Record while testing,同時錄音（測試用）
@@ -42,6 +36,7 @@ Subtitles,字幕
 Subtitle settings and preview,字幕設定與預覽
 Subtitle display,字幕顯示
 Reduce motion,減少動畫
+Open HUD layout editor…,打開 HUD 佈局編輯器…
 Use a custom layout file…,使用自訂版面檔案…
 Subtitle timing: {offset} ms,字幕時差：{offset} ms
 Reset,歸零
@@ -56,7 +51,6 @@ Check now,立即檢查
 Open the releases page,開啟發布頁
 Quit (v{version}),結束（v{version}）
 "Demo mode: sample subtitles, no recognition",展示模式：顯示範例字幕，不辨識聲音
-At least 12 GB of free space is required.,需要至少 12 GB 的可用空間。
 Preparing the database needs about 12 GB of free space on that drive. Free some space if preparation fails.,準備資料庫需要該磁碟有約 12 GB 可用空間。如果準備失敗，請先清理一些空間。
 The database is ready.,資料庫已準備好。
 Preparing the database failed: {error},準備資料庫失敗：{error}
@@ -72,7 +66,7 @@ No window of {name} was found.,找不到 {name} 的視窗。
 Recording started: {path},開始錄音：{path}
 Recording saved: {path},錄音已儲存：{path}
 There is no GameSub database in that folder. Extract all four database ZIP files into one folder and choose that folder.,這個資料夾裡沒有 GameSub 資料庫。請把四個資料庫 ZIP 全部解壓縮到同一個資料夾，再選擇那個資料夾。
-The layout file is not valid; the built-in layout is used.,版面檔案無效，已使用內建版面。
+Invalid layout. Your current layout was kept.,佈局文件無效，已保留原有佈局。
 Same as interface ({language}),跟隨介面（{language}）
 Text,文字
 Size,字級
@@ -93,11 +87,16 @@ Earlier by {ms} ms,提前 {ms} ms
 Monitor,螢幕
 Audio source,音訊來源
 Download version {version}…,下載 {version} 版…
+Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.,下載 Veyra 2.2.5.9（4.67 GiB）並僅提取數據庫？數據通用於兩種顯卡。請預留 14 GiB 空間，原目錄會保留。
+At least 14 GiB of free space is required.,請預留至少 14 GiB 空間。
+At least 12 GB of free space is required.,需要至少 12 GB 的可用空間。
+Update failed: {error},更新失敗，{error}
 You have the latest version ({version}).,已經是最新版本（{version}）。
 Could not open the audio device: {error},無法開啟音訊：{error}
 Could not start the recognition backend: {error},無法啟動辨識後端：{error}
 Click here to choose the window to follow.,點此選擇要跟隨的視窗。
 Click here to switch to it.,點此切換過去。
+Could not open the layout editor.,無法打開佈局編輯器。
 Recognition: stopped,辨識：已停止
 Window: whole monitor,視窗：覆蓋整個螢幕
 Sound: no audio device,聲音：沒有音訊裝置
@@ -124,6 +123,9 @@ Bottom right,右下
 Above the minimap,小地圖上方
 Below the wanted stars,通緝星下方
 Database folder…,資料庫資料夾…
+Update subtitles…,更新字幕…
+Update fingerprints…,更新識別指紋…
+Update HUD…,更新 HUD…
 Database download failed: {error},資料庫下載失敗：{error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.",「{current}」上沒有遊戲聲音，但「{other}」正在發聲。
 Recognition: starting,辨識：啟動中
@@ -137,12 +139,35 @@ Follow Windows ({language}),跟隨系統（{language}）
 "(not installed, shows English)",（未安裝，顯示英文）
 Whole monitor,整個螢幕
 Follow window: {name},跟隨視窗：{name}
+Restore bundled HUD,恢復內置 HUD
 Sound: {name},聲音：{name}
 Sound: nothing heard from {name},聲音：{name} 沒有聲音
 Automatic: follow the game window,自動：跟隨遊戲視窗
 Default output device,預設輸出裝置
 "{name} ({rate} Hz, {channels} ch)",{name}（{rate} Hz，{channels} 聲道）
+Extracting verified database files…,正在提取已校驗的數據庫文件…
 Custom ({color}),自訂（{color}）
+Download and run the HUD code from liusihang/Veyra-LocalizationPlus {tag}? You can restore the bundled HUD from Updates.,下載並運行 liusihang/Veyra-LocalizationPlus {tag} 的 HUD 代碼？可從更新菜單恢復內置 HUD。
+Checking HUD version…,正在檢查 HUD 版本…
+Up to date,已是最新
+Newer version installed,已安裝更高版本
+No matching fingerprint patch,沒有匹配的指紋補丁
+Requires a different fingerprint database,需要其他版本的識別庫
+Different subtitle edition,字幕版本類型不同
+Missing audio database,未安裝識別庫
+No published update,尚無已發佈的更新
+Check failed,檢查失敗
+Install selected update,安裝選中的更新
+Subtitle updates · {language},字幕更新 · {language}
+Fingerprint updates,識別指紋更新
+Installed the update for {resource}.,{resource} 更新已安裝。
+The HUD is up to date.,HUD 已是最新版本。
+Verifying HUD files…,正在校驗 HUD 文件…
+Choose one available update. Recognition pauses during installation.,每次可選一項更新，安裝時將暫停識別。
+Available · {size} MiB,可更新 · {size} MiB
+Stop recording before updating.,請先停止錄音再更新。
+Installing verified data…,正在安裝已校驗的數據…
+Close other programs using this database. Apply the fingerprint update?,請先關閉其他正在使用此數據庫的程序。現在更新指紋嗎？
 Preview,預覽
 Could not read data from the recognition process,無法讀取辨識程序傳回的資料
 The recognition process exited ({code}),辨識程序結束（{code}）

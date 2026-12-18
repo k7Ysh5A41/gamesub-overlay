@@ -62,9 +62,9 @@ def is_ready(root: Path) -> bool:
     return (root / MANIFEST).is_file() and not needs_prepare(root)
 
 
-def low_space(root: Path) -> bool:
+def low_space(root: Path, *, full=False) -> bool:
     try:
-        return shutil.disk_usage(root).free < NEEDED_FREE_BYTES
+        return shutil.disk_usage(root).free < (14 * 1024**3 if full else NEEDED_FREE_BYTES)
     except OSError:
         return False
 

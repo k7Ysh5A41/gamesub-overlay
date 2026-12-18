@@ -34,6 +34,7 @@ class Settings:
     libraries: dict = field(default_factory=lambda: dict(radio=True, music=True, npc=False, police=False))
     media_stereo_filter: bool = True
     police_fast_scan: bool = False
+    police_in_process: bool = False
     npc_mode: int = 1            # 1 = completion, 0 = precision (same as Veyra)
     offset_ms: int = 0           # positive shows captions earlier
     # Audio input: None = default output device loopback; otherwise PyAudioWPatch device index
@@ -60,6 +61,7 @@ class Settings:
     reduced_motion: bool = False
     custom_layout: str = ''      # path to a hud-layout.json exported by the layout editor
     # Updates: only a notification with a link to the release page, never an automatic download.
+    hud_revision: str = ''
     check_updates: bool = True
     last_update_check: float = 0.0
 

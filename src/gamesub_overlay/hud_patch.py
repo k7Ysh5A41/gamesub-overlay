@@ -207,20 +207,21 @@ PATCHES = {'Hud.qml': patch_root, 'PoliceChannelOverlay.qml': patch_police, 'Gam
            'RadioLyricsOverlay.qml': patch_lyrics}
 
 
-def _asset_urls(source: str) -> str:
-    url = QUrl.fromLocalFile(str(paths.HUD_DIR)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
+def _asset_urls(source: str, directory: Path) -> str:
+    url = QUrl.fromLocalFile(str(directory)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
     return re.sub(r'"(fonts|icons)/', lambda m: f'"{url}/{m[1]}/', source)
 
 
-def patched_hud() -> tuple[Path | None, str]:
+def patched_hud(directory: Path | None = None) -> tuple[Path | None, str]:
     """(path of the patched Hud.qml, '') or (None, reason) when the upstream QML cannot be patched."""
-    assets = sorted(p for p in paths.HUD_DIR.iterdir() if p.suffix in ('.qml', '.js'))
-    digest = hashlib.sha1(f'v{PATCH_VERSION}|{paths.HUD_DIR}'.encode())
+    directory = directory or paths.HUD_DIR
+    assets = sorted(p for p in directory.iterdir() if p.suffix in ('.qml', '.js'))
+    digest = hashlib.sha1(f'v{PATCH_VERSION}|{directory}'.encode())
     for f in assets:
         digest.update(f.name.encode())
         digest.update(f.read_bytes())
     target = cache_root() / digest.hexdigest()[:16]
-    if all((target / f.name).is_file() for f in assets):
+    if PATCHES.keys() <= {f.name for f in assets} and all((target / f.name).is_file() for f in assets):
         return target / 'Hud.qml', ''
     problems = []
     texts = {}
@@ -229,7 +230,7 @@ def patched_hud() -> tuple[Path | None, str]:
         if f.name in PATCHES:
             text, found = PATCHES[f.name](text)
             problems += [f'{f.name}: {p}' for p in found]
-        texts[f.name] = _asset_urls(text) if f.suffix == '.qml' else text
+        texts[f.name] = _asset_urls(text, directory) if f.suffix == '.qml' else text
     missing = set(PATCHES) - set(texts)
     if missing:
         problems.append('missing ' + ', '.join(sorted(missing)))
@@ -247,3 +248,28 @@ def patched_hud() -> tuple[Path | None, str]:
         if old != target and old.is_dir():
             shutil.rmtree(old, ignore_errors=True)
     return target / 'Hud.qml', ''
+
+
+def layout_editor() -> Path:
+    """Run Veyra's complete offline editor with standalone import instructions."""
+    root = cache_root().parent / 'layout-editor'
+    root.mkdir(parents=True, exist_ok=True)
+    html = (paths.HUD_DIR / 'hud-layout-editor.html').read_text('utf-8')
+    html = re.sub(r'<p>保存为 <code>hud-layout.json</code>.*?</p>',
+                  '<p>保存 hud-layout.json，然后在 GameSub Overlay 托盘的显示菜单中选择自定义布局文件。</p>', html)
+    html = html.replace('将 hud-layout.json 放入 GameSub/ui，重启后到设置开启自定义布局。',
+                        '请在 GameSub Overlay 托盘的显示菜单中选择保存的布局文件。')
+    html = html.replace('背景是实机截图。', '可选择本地游戏录像作为背景。')
+    html = html.replace('默认截图', '默认背景').replace('实机游玩截图', '预览背景')
+    # The optional gameplay still is not distributed with the open-source editor.
+    html = html.replace('still.src="hud-preview-gameplay.jpg";', '''
+    const canvas=document.createElement("canvas");
+    canvas.width=960; canvas.height=540;
+    const ctx=canvas.getContext("2d"), bg=ctx.createLinearGradient(0,0,0,540);
+    bg.addColorStop(0,"#687787"); bg.addColorStop(.55,"#354050"); bg.addColorStop(1,"#1a2029");
+    ctx.fillStyle=bg; ctx.fillRect(0,0,960,540);
+    still.src=canvas.toDataURL();''')
+    shutil.copytree(paths.HUD_DIR / 'hud-preview', root / 'hud-preview', dirs_exist_ok=True)
+    page = root / 'hud-layout-editor.html'
+    page.write_text(html, 'utf-8')
+    return page

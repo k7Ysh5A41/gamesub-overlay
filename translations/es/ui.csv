@@ -9,15 +9,8 @@ Song lyrics,Letras de canciones
 Pedestrian NPCs (more CPU),Peatones NPC (más CPU)
 Police radio (more CPU and memory),Radio policial (más CPU y memoria)
 No database folder set,No se ha configurado la carpeta de la base de datos
-"Subtitles need the LocalizationPlus database (about 2.2 GB to download, 7 GB once prepared).
-
-1. Download the four database ZIP files (Radio, Music, NPC, Police) from the download page.
-2. Extract all of them into one folder, for example D:\GameSub.
-3. Choose that folder here. It is prepared automatically the first time (a few minutes).","Los subtítulos necesitan la base de datos de LocalizationPlus (unos 2,2 GB de descarga, 7 GB una vez preparada).
-
-1. Descarga los cuatro archivos ZIP de la base de datos (Radio, Music, NPC, Police) desde la página de descarga.
-2. Extráelos todos en una misma carpeta, por ejemplo D:\GameSub.
-3. Elige esa carpeta aquí. La primera vez se prepara automáticamente (unos minutos)."
+Choose an existing GameSub folder or download a database. The standard download is 2.2 GB. The full download includes updated police data and story lyrics.,"Selecciona una carpeta de GameSub o descarga la base de datos. La descarga estándar ocupa 2,2 GB. La completa incluye los datos policiales actualizados y las letras del modo historia."
+Full database and story lyrics…,Base de datos completa y letras del modo historia…
 Choose folder…,Elegir carpeta…
 Download and verify…,Descargar y verificar la base de datos…
 Open the download page,Abrir la página de descarga
@@ -33,6 +26,7 @@ Choose the GameSub database folder,Elegir la carpeta de la base de datos GameSub
 Choose a HUD layout file,Elegir un archivo de diseño del HUD
 Recognition libraries,Bibliotecas de reconocimiento
 "Fast police scan (finds calls sooner, about 0.3 more CPU cores)","Búsqueda policial rápida (detecta antes, unos 0,3 núcleos más)"
+Run police search in the recognition process (for slow startup),Buscar comunicaciones policiales en el proceso de reconocimiento (para inicios lentos)
 Filter off-centre radio and music,Filtrar radio y música descentradas
 Pedestrian mode,Modo de peatones
 Record while testing,Grabar mientras pruebas
@@ -42,6 +36,7 @@ Subtitles,Subtítulos
 Subtitle settings and preview,Ajustes y vista previa de subtítulos
 Subtitle display,Visualización de subtítulos
 Reduce motion,Reducir animaciones
+Open HUD layout editor…,Abrir el editor de diseño del HUD…
 Use a custom layout file…,Usar un archivo de diseño personalizado…
 Subtitle timing: {offset} ms,Sincronía de subtítulos: {offset} ms
 Reset,Restablecer
@@ -56,7 +51,6 @@ Check now,Buscar ahora
 Open the releases page,Abrir la página de versiones
 Quit (v{version}),Salir (v{version})
 "Demo mode: sample subtitles, no recognition","Modo demostración: subtítulos de ejemplo, sin reconocimiento"
-At least 12 GB of free space is required.,Se necesitan al menos 12 GB de espacio libre.
 Preparing the database needs about 12 GB of free space on that drive. Free some space if preparation fails.,"Preparar la base de datos necesita unos 12 GB libres en esa unidad. Si falla, libera algo de espacio."
 The database is ready.,La base de datos está lista.
 Preparing the database failed: {error},No se pudo preparar la base de datos: {error}
@@ -72,7 +66,7 @@ No window of {name} was found.,No se encontró ninguna ventana de {name}.
 Recording started: {path},Grabación iniciada: {path}
 Recording saved: {path},Grabación guardada: {path}
 There is no GameSub database in that folder. Extract all four database ZIP files into one folder and choose that folder.,No hay ninguna base de datos de GameSub en esa carpeta. Extrae los cuatro ZIP de la base de datos en una misma carpeta y elige esa carpeta.
-The layout file is not valid; the built-in layout is used.,El archivo de diseño no es válido; se usa el diseño integrado.
+Invalid layout. Your current layout was kept.,Diseño no válido. Se conservó el diseño actual.
 Same as interface ({language}),Igual que la interfaz ({language})
 Text,Texto
 Size,Tamaño
@@ -93,11 +87,16 @@ Earlier by {ms} ms,Adelantar {ms} ms
 Monitor,Monitor
 Audio source,Fuente de audio
 Download version {version}…,Descargar la versión {version}…
+Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.,"¿Descargar Veyra 2.2.5.9 (4,67 GiB) y conservar solo la base de datos? Funciona con ambas GPU. Deja 14 GiB libres. Se conservará la carpeta actual."
+At least 14 GiB of free space is required.,Se necesitan al menos 14 GiB de espacio libre.
+At least 12 GB of free space is required.,Se necesitan al menos 12 GB de espacio libre.
+Update failed: {error},Error al actualizar. {error}
 You have the latest version ({version}).,Tienes la versión más reciente ({version}).
 Could not open the audio device: {error},No se pudo abrir el dispositivo de audio: {error}
 Could not start the recognition backend: {error},No se pudo iniciar el motor de reconocimiento: {error}
 Click here to choose the window to follow.,Haz clic aquí para elegir la ventana que seguir.
 Click here to switch to it.,Haz clic aquí para cambiar a él.
+Could not open the layout editor.,No se pudo abrir el editor de diseño.
 Recognition: stopped,Reconocimiento: detenido
 Window: whole monitor,Ventana: todo el monitor
 Sound: no audio device,Sonido: sin dispositivo de audio
@@ -124,6 +123,9 @@ Bottom right,Abajo a la derecha
 Above the minimap,Encima del minimapa
 Below the wanted stars,Debajo de las estrellas de búsqueda
 Database folder…,Carpeta de la base de datos…
+Update subtitles…,Actualizar subtítulos…
+Update fingerprints…,Actualizar huellas de audio…
+Update HUD…,Actualizar HUD…
 Database download failed: {error},Error al descargar la base de datos: {error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.","No hay sonido del juego en ""{current}"", pero ""{other}"" está reproduciendo sonido."
 Recognition: starting,Reconocimiento: iniciando
@@ -137,12 +139,35 @@ Follow Windows ({language}),Igual que Windows ({language})
 "(not installed, shows English)","(no instalado, se muestra en inglés)"
 Whole monitor,Todo el monitor
 Follow window: {name},Seguir ventana: {name}
+Restore bundled HUD,Restaurar el HUD incluido
 Sound: {name},Sonido: {name}
 Sound: nothing heard from {name},Sonido: nada desde {name}
 Automatic: follow the game window,Automático: seguir la ventana del juego
 Default output device,Dispositivo de salida predeterminado
 "{name} ({rate} Hz, {channels} ch)","{name} ({rate} Hz, {channels} canales)"
+Extracting verified database files…,Extrayendo los archivos verificados…
 Custom ({color}),Personalizado ({color})
+Download and run the HUD code from liusihang/Veyra-LocalizationPlus {tag}? You can restore the bundled HUD from Updates.,¿Descargar y ejecutar el código del HUD de liusihang/Veyra-LocalizationPlus {tag}? Puedes restaurar el HUD incluido en Actualizaciones.
+Checking HUD version…,Comprobando la versión del HUD…
+Up to date,Al día
+Newer version installed,Hay una versión más reciente instalada
+No matching fingerprint patch,No hay parches de huellas compatibles
+Requires a different fingerprint database,Requiere otra versión de la base de reconocimiento
+Different subtitle edition,Edición de subtítulos diferente
+Missing audio database,Falta la base de reconocimiento
+No published update,No hay actualizaciones publicadas
+Check failed,Error al comprobar
+Install selected update,Instalar actualización seleccionada
+Subtitle updates · {language},Actualizaciones de subtítulos · {language}
+Fingerprint updates,Actualizaciones de huellas de audio
+Installed the update for {resource}.,Se instaló la actualización de {resource}.
+The HUD is up to date.,El HUD está actualizado.
+Verifying HUD files…,Verificando archivos del HUD…
+Choose one available update. Recognition pauses during installation.,Elige una actualización. El reconocimiento se pausará durante la instalación.
+Available · {size} MiB,Disponible · {size} MiB
+Stop recording before updating.,Detén la grabación antes de actualizar.
+Installing verified data…,Instalando datos verificados…
+Close other programs using this database. Apply the fingerprint update?,Cierra otros programas que usen esta base de datos. ¿Aplicar la actualización de huellas?
 Preview,Vista previa
 Could not read data from the recognition process,No se pudieron leer los datos del proceso de reconocimiento
 The recognition process exited ({code}),El proceso de reconocimiento terminó ({code})
