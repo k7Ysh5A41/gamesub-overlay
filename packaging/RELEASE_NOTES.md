@@ -13,11 +13,11 @@ The first start guides you through downloading and preparing the LocalizationPlu
 
 ## 更新内容 / Changes
 
-- Caption colour: white (default), black, pink, blue, yellow or any custom colour. Five size presets (extra small to extra large). Changes apply immediately, no restart. Song lyrics and police radio cards follow the same colour and size.
-  字幕颜色：白色（默认）、黑色、粉色、蓝色、黄色或自定义颜色；字号五档（特小到特大）。修改立即生效，无需重启；歌词和警方电台卡片也跟随颜色和字号。
-- Status checklist at the top of the tray menu (recognition / game window / sound / subtitles), so you can see what is wrong at a glance.
-  托盘菜单顶部新增状态清单（识别 / 窗口 / 声音 / 字幕），哪一项有问题一眼可见。
-- When "default device" is selected, the overlay now follows Windows when you switch the default playback device.
-  选择“默认设备”时，切换 Windows 默认播放设备后会自动跟着切换。
-- Errors are written to `%APPDATA%\GameSubOverlay\overlay.log`.
-  错误会写入日志文件 `%APPDATA%\GameSubOverlay\overlay.log`。
+- 同步 Veyra-LocalizationPlus 的识别后端与 HUD，新增立体声过滤开关、剧情歌词显示和多语言包识别。
+  Updated the recognition engine and HUD, with stereo filtering, mission lyrics and local language packs.
+- 支持在独立目录下载四库，校验 SHA-256，可续传。旧数据库继续可选。
+  Download the four libraries into a separate directory with SHA-256 checks and resumable transfers.
+- 从托盘打开字幕预览，确认后应用设置。
+  Preview subtitle settings from the tray before applying changes.
+
+剧情歌词需要兼容的数据文件。Mission lyrics require compatible data files.

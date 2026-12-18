@@ -5,10 +5,10 @@
 **Understand every line the game throws at you.** Real-time subtitles for GTA VI on PC:
 radio and podcasts, songs, pedestrians and the police radio.
 
-[![Release](https://img.shields.io/github/v/release/jimokulou2-ops/gamesub-overlay?include_prereleases&label=download)](https://github.com/jimokulou2-ops/gamesub-overlay/releases)
+[![Release](https://img.shields.io/github/v/release/k7Ysh5A41/gamesub-overlay?include_prereleases&label=download)](https://github.com/k7Ysh5A41/gamesub-overlay/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
-[![Translations](https://github.com/jimokulou2-ops/gamesub-overlay/actions/workflows/translations.yml/badge.svg)](https://github.com/jimokulou2-ops/gamesub-overlay/actions/workflows/translations.yml)
+[![Translations](https://github.com/k7Ysh5A41/gamesub-overlay/actions/workflows/translations.yml/badge.svg)](https://github.com/k7Ysh5A41/gamesub-overlay/actions/workflows/translations.yml)
 
 [Showcase](#showcase) · [Features](#features) · [Install](#install-and-use) · [Performance](#performance-and-testing) · [Languages](#languages-and-contributing) · [Credits](#credits-and-licenses) · [中文简介](#中文简介)
 
@@ -78,28 +78,28 @@ mouse clicks pass through, like external subtitles for a film.
 
 ### 1. Download the app
 
-Get `GameSubOverlay-<version>-win64.zip` (about 180 MB) from
-**[Releases](https://github.com/jimokulou2-ops/gamesub-overlay/releases)** and extract it anywhere,
+Get `GameSubOverlay-<version>-win64.zip` from
+**[Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases)** and extract it anywhere,
 for example `D:\GameSubOverlay`. Avoid `Program Files`.
 
-### 2. Download the subtitle database
+### 2. Prepare the database
 
-The database is made by the LocalizationPlus author. We keep a checked copy of every version in this repository's
-releases, so the download keeps working even if the original page moves:
+Double-click `GameSubOverlay.exe`. In the first-run wizard, choose **Download and verify…**
+and select a parent folder with at least 12 GB free. The app downloads the four database
+archives from [LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=localizationplus-db),
+checks each SHA-256 and prepares a separate `GameSub-<version>` folder. Allow about 2.2 GB
+for the download and 7 GB for the prepared data. If interrupted during download, choose the
+same parent folder to resume. If interrupted during preparation, choose the new database folder.
 
-👉 **[Database downloads](https://github.com/jimokulou2-ops/gamesub-overlay/releases?q=mirror)** (original: [LocalizationPlus releases](https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=database))
+If you already have the four libraries, select **Choose folder…** and point it at your GameSub
+folder. For a manual installation, extract all four ZIPs (Radio, Music, NPC and Police) into
+the same directory first. The checked database release is `localizationplus-db-2026.12.7`.
+Additional story lyrics require a compatible mission bank and music language pack.
 
-Pick the newest release titled **LocalizationPlus database … (mirror)** and download the four
-`LocalizationPlus-Database-*.zip` files under *Assets*
-(Radio, Music, NPC, Police; about 2.2 GB together). **Extract all four into the same folder**, for example `D:\GameSub`.
+### 3. Play
 
-### 3. First start
-
-Double-click `GameSubOverlay.exe`, click **Choose folder…** in the wizard and pick the folder you extracted to.
-The app prepares the database once (about 7 GB unpacked, keep 12 GB free; usually a minute or two) and starts
-listening. Later starts go straight to recognition.
-
-### 4. Play
+Use **Subtitle settings and preview** in the tray menu to try different sizes, colours and positions.
+Changes take effect on confirmation.
 
 - Run the game in **windowed** or **borderless** mode. Exclusive fullscreen covers the overlay.
 - The app lives in the tray (blue **Aa** icon); right-click for the menu. Pedestrians and police radio are switched on under **Recognition libraries**.
@@ -115,7 +115,7 @@ listening. Later starts go straight to recognition.
 | No subtitles at all | Tray → **Audio source**: pick the output device the game plays on; check the libraries you need are on |
 | Subtitles not over the game | Tray → **Overlay position**: pick the game window by hand |
 | Uninstall | Delete the app folder; settings are in `%APPDATA%\GameSubOverlay` |
-| Wrong recognition to report | Turn on **Record while testing**, reproduce it, and attach the recording and a screenshot to an [issue](https://github.com/jimokulou2-ops/gamesub-overlay/issues) |
+| Wrong recognition to report | Turn on **Record while testing**, reproduce it, and attach the recording and a screenshot to an [issue](https://github.com/k7Ysh5A41/gamesub-overlay/issues) |
 
 </details>
 
@@ -124,7 +124,7 @@ listening. Later starts go straight to recognition.
 Recognition runs entirely on the CPU; **no GPU is used**. The table shows the cost of continuous searching
 (before anything is recognised), which is what the backend pays the whole time the game runs.
 
-Test machine: AMD Ryzen 7 9700X (8 cores / 16 threads), 32 GB RAM, audio replayed in real time, whole process tree measured:
+Historical results for the previous engine (`feab65c4`). Test machine: AMD Ryzen 7 9700X (8 cores / 16 threads), 32 GB RAM, audio replayed in real time, whole process tree measured:
 
 | Libraries on | CPU (cores) | Of the whole CPU | Memory |
 |---|---:|---:|---:|
@@ -172,7 +172,7 @@ Step-by-step guide: **[translations/README.md](translations/README.md)** (Englis
 
 ### Other ways to help
 
-- 🐞 **Report problems** in [Issues](https://github.com/jimokulou2-ops/gamesub-overlay/issues) with a screenshot, ideally with a **Record while testing** recording
+- 🐞 **Report problems** in [Issues](https://github.com/k7Ysh5A41/gamesub-overlay/issues) with a screenshot, ideally with a **Record while testing** recording
 - 🧪 **Test on your setup**: different GPUs, resolutions, audio devices and game versions are all welcome
 - 💻 **Code**: development setup, packaging and releases in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); plans in [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -191,8 +191,7 @@ This project is released under **[GPL-3.0](LICENSE)** and would not exist withou
 | [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch), [python-soundfile](https://github.com/bastibe/python-soundfile), [python-sounddevice](https://github.com/spatialaudio/python-sounddevice), [zstandard](https://github.com/indygreg/python-zstandard), [psutil](https://github.com/giampaolo/psutil) | Audio capture, file I/O, system tools | MIT, BSD |
 
 The code in `upstream/` is an unmodified copy of the upstream project, copyright its authors; see `upstream/UPSTREAM.json`.
-The subtitle database is made by the LocalizationPlus author; it is not in the source tree, but an unmodified copy of
-each version (with its SHA-256) is attached to this repository's releases. Details in [NOTICE.md](NOTICE.md). Third-party licenses shipped with the portable build are in
+The LocalizationPlus author distributes the database separately from the source tree. Details in [NOTICE.md](NOTICE.md). Third-party licenses shipped with the portable build are in
 `runtime\LICENSE.txt` and `runtime\Lib\site-packages\*.dist-info`.
 
 > Not affiliated with Rockstar Games, Take-Two Interactive or the Veyra project. GTA and related names are trademarks of their respective owners.
@@ -204,9 +203,8 @@ each version (with its SHA-256) is attached to this repository's releases. Detai
 它“听”电脑正在播放的游戏声音，用音纹识别认出是哪一段录音，再把字幕和警情卡叠加在游戏画面上，
 不修改游戏、不注入进程、不读取内存。
 
-- **安装**：从 [Releases](https://github.com/jimokulou2-ops/gamesub-overlay/releases) 下载 ZIP 解压，双击 `GameSubOverlay.exe`；
-  首次运行按向导下载 [字幕数据库](https://github.com/jimokulou2-ops/gamesub-overlay/releases?q=mirror)（本仓库保存的副本，原始发布页在 [LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=database)）
-  （四个 ZIP，约 2.2 GB，解压到同一个文件夹），程序会自动完成准备。
-- **语言**：界面支持简体中文、繁體中文、English、Español，默认跟随 Windows；字幕语言单独选择，警情卡标签跟随字幕语言。
-- **性能**：默认（电台 + 歌曲）约占半个 CPU 核心，四库全开约 2.7 核，不占用显卡。
-- **翻译贡献**：见 [翻译指南](translations/README.md)（中英双语）。
+- **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases) 下载便携版，解压并运行 `GameSubOverlay.exe`。
+- 首次运行可选择“下载并校验数据库”，预留 12 GB 空间。已有四库可直接选择原来的数据库目录。
+- 在托盘的“字幕设置与预览”里调整颜色、字号和位置，确认后生效。
+- 界面支持简体中文、繁體中文、English、Español，字幕语言可单独选择。
+- [本次上游适配与验证](docs/VEYRA-0.3.md) · [翻译指南](translations/README.md)
