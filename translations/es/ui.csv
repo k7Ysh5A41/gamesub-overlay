@@ -19,7 +19,11 @@ No database folder set,No se ha configurado la carpeta de la base de datos
 2. Extráelos todos en una misma carpeta, por ejemplo D:\GameSub.
 3. Elige esa carpeta aquí. La primera vez se prepara automáticamente (unos minutos)."
 Choose folder…,Elegir carpeta…
+Download and verify…,Descargar y verificar la base de datos…
 Open the download page,Abrir la página de descarga
+Choose a folder for a new database,Elige una carpeta para la nueva base de datos
+Checking for database updates…,Buscando actualizaciones de la base de datos…
+Cancel,Cancelar
 Preparing the database…,Preparando la base de datos…
 Preparing the database for first use. This takes a few minutes; subtitles start by themselves when it is done.,Preparando la base de datos por primera vez. Tarda unos minutos; los subtítulos empezarán solos al terminar.
 Loading subtitle resources…,Cargando recursos de subtítulos…
@@ -42,7 +46,6 @@ Subtitle timing: {offset} ms,Sincronía de subtítulos: {offset} ms
 Reset,Restablecer
 Overlay position,Posición de la superposición
 Keep inside the 16:9 picture,Mantener dentro de la imagen 16:9
-Database folder…,Carpeta de la base de datos…
 Open the recordings folder,Abrir la carpeta de grabaciones
 Open the settings folder,Abrir la carpeta de configuración
 Restart recognition,Reiniciar el reconocimiento
@@ -52,6 +55,7 @@ Check now,Buscar ahora
 Open the releases page,Abrir la página de versiones
 Quit (v{version}),Salir (v{version})
 "Demo mode: sample subtitles, no recognition","Modo demostración: subtítulos de ejemplo, sin reconocimiento"
+At least 12 GB of free space is required.,Se necesitan al menos 12 GB de espacio libre.
 Preparing the database needs about 12 GB of free space on that drive. Free some space if preparation fails.,"Preparar la base de datos necesita unos 12 GB libres en esa unidad. Si falla, libera algo de espacio."
 The database is ready.,La base de datos está lista.
 Preparing the database failed: {error},No se pudo preparar la base de datos: {error}
@@ -118,6 +122,8 @@ Top left,Arriba a la izquierda
 Bottom right,Abajo a la derecha
 Above the minimap,Encima del minimapa
 Below the wanted stars,Debajo de las estrellas de búsqueda
+Database folder…,Carpeta de la base de datos…
+Database download failed: {error},Error al descargar la base de datos: {error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.","No hay sonido del juego en ""{current}"", pero ""{other}"" está reproduciendo sonido."
 Recognition: starting,Reconocimiento: iniciando
 Recognition: running,Reconocimiento: activo

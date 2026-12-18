@@ -8,10 +8,10 @@ import threading
 import tempfile
 import time
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServices, QFont, QGuiApplication,
                            QIcon, QPainter, QPixmap)
-from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QProgressDialog, QSystemTrayIcon
 
 from . import __version__, demo, i18n, overlay, paths
 from .capture import FileSource, LoopbackSource, SOUND_THRESHOLD, list_loopback_devices, probe_devices
@@ -20,7 +20,7 @@ from .hudstate import HudState, load_custom_layout
 from .i18n import tr
 from .languagepacks import installed_pack, libraries_with_language
 from . import hud_i18n, hud_style
-from . import database, subpack, updates
+from . import database, download, subpack, updates
 from .worker import Worker
 
 log = logging.getLogger('gamesub_overlay')
@@ -90,6 +90,7 @@ class OverlayApp:
         self._audio_hint_done = False
         self._probe_results: queue.Queue = queue.Queue()
         self._message_action = None
+        self._downloading = False
         self._prepare_job: database.PrepareJob | None = None
         self._update: tuple[str, str] | None = None     # (version, page) of a newer release
         self._update_results: queue.Queue = queue.Queue()
@@ -151,9 +152,7 @@ class OverlayApp:
                                                                                      'zh-Hant')
         else:
             self.state.convert, self.state.convert_libraries = None, set()
-        if lang in ('zh-Hans', 'zh-Hant'):
-            self.state.original_only = set()
-        elif lang == 'en':
+        if lang == 'en':
             self.state.force_original = True
         else:
             # The worker validates locale, schema and audio revision before choosing
@@ -211,6 +210,7 @@ class OverlayApp:
             '2. Extract all of them into one folder, for example D:\\GameSub.\n'
             '3. Choose that folder here. It is prepared automatically the first time (a few minutes).'))
         choose = box.addButton(tr('Choose folder…'), QMessageBox.ButtonRole.AcceptRole)
+        install = box.addButton(tr('Download and verify…'), QMessageBox.ButtonRole.ActionRole)
         page = box.addButton(tr('Open the download page'), QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(choose)
@@ -219,9 +219,76 @@ class OverlayApp:
             if box.clickedButton() is page:
                 QDesktopServices.openUrl(QUrl(database.DOWNLOAD_PAGE))
                 continue
-            if box.clickedButton() is choose:
+            if box.clickedButton() is install:
+                self.download_database()
+            elif box.clickedButton() is choose:
                 self.choose_data_dir()
             return
+
+    def download_database(self):
+        """Keep the active folder until the new release has finished preparing."""
+        if self._downloading or self._prepare_job:
+            return
+        folder = QFileDialog.getExistingDirectory(None, tr('Choose a folder for a new database'))
+        if not folder:
+            return
+        parent = Path(folder)
+        if database.low_space(parent):
+            QMessageBox.warning(None, APP, tr('At least 12 GB of free space is required.'))
+            return
+        self._downloading = True
+        dialog = QProgressDialog(tr('Checking for database updates…'), tr('Cancel'), 0, 0)
+        dialog.setWindowTitle(APP)
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        dialog.show()
+        events = queue.Queue()
+        cancelled = threading.Event()
+        dialog.canceled.connect(cancelled.set)
+
+        def progress(name, done, total):
+            if cancelled.is_set():
+                raise InterruptedError()
+            events.put(('progress', (name, done, total)))
+
+        def run():
+            try:
+                version, files = download.latest()
+                progress(version, 0, sum(f.size for f in files))
+                target = download.install(parent, version, files, progress, cancelled=cancelled.is_set)
+                events.put(('ready', target))
+            except Exception as exc:
+                events.put(('error', str(exc)))
+
+        def poll():
+            while not events.empty():
+                event, data = events.get_nowait()
+                if event == 'progress':
+                    if not cancelled.is_set():
+                        name, done, total = data
+                        dialog.setMaximum(1000)
+                        dialog.setLabelText(f'{name}   {done // 1048576} / {total // 1048576} MiB')
+                        dialog.setValue(done * 1000 // total)
+                    continue
+                timer.stop()
+                self._downloading = False
+                dialog.deleteLater()
+                if cancelled.is_set():
+                    return
+                if event == 'error':
+                    QMessageBox.warning(None, APP, tr('Database download failed: {error}', error=data))
+                elif database.is_ready(data):
+                    self.set_and_restart(data_dir=str(data))
+                else:
+                    self._begin_prepare(data)
+                return
+
+        timer = QTimer(dialog)
+        timer.timeout.connect(poll)
+        timer.start(150)
+        self._download_dialog = dialog
+        threading.Thread(target=run, daemon=True).start()
 
     def _begin_prepare(self, root: Path):
         if database.low_space(root):
@@ -240,6 +307,9 @@ class OverlayApp:
         if job:
             job.deleteLater()
         if ok:
+            if job:
+                self.settings.data_dir = str(job.root)
+                self.save()
             self._notify(tr('The database is ready.'))
             self.start()
         else:
@@ -735,7 +805,9 @@ class OverlayApp:
                               s.device, lambda v: self.set_and_restart(device=v))
 
         m.addSeparator()
-        m.addAction(tr('Database folder…'), self.choose_data_dir)
+        m.addAction(tr('Database folder…'), self.choose_data_dir).setEnabled(not self._prepare_job)
+        m.addAction(tr('Download and verify…'), self.download_database).setEnabled(
+            not self._downloading and not self._prepare_job and not self.demo_mode)
         m.addAction(tr('Open the recordings folder'), lambda: self._open(self.record_dir()))
         m.addAction(tr('Open the settings folder'), lambda: self._open(settings_dir()))
         m.addAction(tr('Restart recognition'), self.restart)

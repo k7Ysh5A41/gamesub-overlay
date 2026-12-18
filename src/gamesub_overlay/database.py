@@ -1,6 +1,6 @@
 """Locate the user's GameSub database and run upstream's one-time preparation step.
 
-Users download the LocalizationPlus database ZIPs themselves and extract them into one
+The installer or the user extracts the LocalizationPlus database ZIPs into one
 GameSub folder. That folder first holds only the compressed distribution and a
 prepare-needed.txt marker; `gamesub.prepare_resources` expands it (about 7 GB) and writes
 resources.json plus prepare-ready.txt. We run that step for the user in the background.
@@ -15,9 +15,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
 from . import paths
 
-# Our copy of the database releases (.github/workflows/mirror-database.yml); the original is UPSTREAM_PAGE.
-DOWNLOAD_PAGE = 'https://github.com/jimokulou2-ops/gamesub-overlay/releases?q=mirror'
-UPSTREAM_PAGE = 'https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=database'
+DOWNLOAD_PAGE = 'https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=localizationplus-db'
 REQUEST = 'prepare-needed.txt'
 READY = 'prepare-ready.txt'
 MANIFEST = 'resources.json'

@@ -19,7 +19,11 @@ No database folder set,未设置数据库目录
 2. 把它们全部解压到同一个文件夹，例如 D:\GameSub。
 3. 在这里选择那个文件夹。第一次会自动准备（需要几分钟）。"
 Choose folder…,选择文件夹…
+Download and verify…,下载并校验数据库…
 Open the download page,打开下载页
+Choose a folder for a new database,选择新数据库的存放目录
+Checking for database updates…,正在检查数据库更新…
+Cancel,取消
 Preparing the database…,正在准备数据库…
 Preparing the database for first use. This takes a few minutes; subtitles start by themselves when it is done.,正在首次准备数据库，需要几分钟；完成后会自动开始显示字幕。
 Loading subtitle resources…,正在加载字幕资源…
@@ -42,7 +46,6 @@ Subtitle timing: {offset} ms,字幕时差：{offset} ms
 Reset,归零
 Overlay position,叠加位置
 Keep inside the 16:9 picture,限制在 16:9 画面内
-Database folder…,数据库目录…
 Open the recordings folder,打开录音文件夹
 Open the settings folder,打开设置文件夹
 Restart recognition,重新启动识别
@@ -52,6 +55,7 @@ Check now,立即检查
 Open the releases page,打开发布页
 Quit (v{version}),退出（v{version}）
 "Demo mode: sample subtitles, no recognition",演示模式：显示示例字幕，不识别声音
+At least 12 GB of free space is required.,需要至少 12 GB 的可用空间。
 Preparing the database needs about 12 GB of free space on that drive. Free some space if preparation fails.,准备数据库需要该磁盘有约 12 GB 可用空间。如果准备失败，请先清理一些空间。
 The database is ready.,数据库已准备好。
 Preparing the database failed: {error},准备数据库失败：{error}
@@ -118,6 +122,8 @@ Top left,左上
 Bottom right,右下
 Above the minimap,小地图上方
 Below the wanted stars,通缉星下方
+Database folder…,数据库目录…
+Database download failed: {error},数据库下载失败：{error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.",“{current}”上没有游戏声音，但“{other}”正在出声。
 Recognition: starting,识别：启动中
 Recognition: running,识别：运行中

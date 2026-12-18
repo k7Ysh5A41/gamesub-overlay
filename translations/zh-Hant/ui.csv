@@ -19,7 +19,11 @@ No database folder set,未設定資料庫資料夾
 2. 把它們全部解壓縮到同一個資料夾，例如 D:\GameSub。
 3. 在這裡選擇那個資料夾。第一次會自動準備（需要幾分鐘）。"
 Choose folder…,選擇資料夾…
+Download and verify…,下載並驗證資料庫…
 Open the download page,開啟下載頁
+Choose a folder for a new database,選擇新資料庫的儲存目錄
+Checking for database updates…,正在檢查資料庫更新…
+Cancel,取消
 Preparing the database…,正在準備資料庫…
 Preparing the database for first use. This takes a few minutes; subtitles start by themselves when it is done.,正在首次準備資料庫，需要幾分鐘；完成後會自動開始顯示字幕。
 Loading subtitle resources…,正在載入字幕資源…
@@ -42,7 +46,6 @@ Subtitle timing: {offset} ms,字幕時差：{offset} ms
 Reset,歸零
 Overlay position,疊加位置
 Keep inside the 16:9 picture,限制在 16:9 畫面內
-Database folder…,資料庫資料夾…
 Open the recordings folder,開啟錄音資料夾
 Open the settings folder,開啟設定資料夾
 Restart recognition,重新啟動辨識
@@ -52,6 +55,7 @@ Check now,立即檢查
 Open the releases page,開啟發布頁
 Quit (v{version}),結束（v{version}）
 "Demo mode: sample subtitles, no recognition",展示模式：顯示範例字幕，不辨識聲音
+At least 12 GB of free space is required.,需要至少 12 GB 的可用空間。
 Preparing the database needs about 12 GB of free space on that drive. Free some space if preparation fails.,準備資料庫需要該磁碟有約 12 GB 可用空間。如果準備失敗，請先清理一些空間。
 The database is ready.,資料庫已準備好。
 Preparing the database failed: {error},準備資料庫失敗：{error}
@@ -118,6 +122,8 @@ Top left,左上
 Bottom right,右下
 Above the minimap,小地圖上方
 Below the wanted stars,通緝星下方
+Database folder…,資料庫資料夾…
+Database download failed: {error},資料庫下載失敗：{error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.",「{current}」上沒有遊戲聲音，但「{other}」正在發聲。
 Recognition: starting,辨識：啟動中
 Recognition: running,辨識：執行中
