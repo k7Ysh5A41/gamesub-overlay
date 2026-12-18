@@ -8,10 +8,15 @@ GameSub Overlay {version}
 2. 双击 GameSubOverlay.exe。程序在屏幕右下角的托盘里（“Aa”图标），没有命令行窗口。
 3. 第一次运行会提示准备数据库：
    选择“下载并校验数据库…”，指定一个存放新库的父目录。下载中断后选择同一父目录可续传。
+   标准库下载约 2.2 GB，自动准备后约 7 GB，请预留 12 GB。
+   想用新版警频和剧情歌词，请改选“完整数据库与剧情歌词…”，预留 14 GiB。
+   该选项下载 Veyra 2.2.5.9 的三个分卷（共约 4.67 GiB），仅提取数据，保留原库。无需安装播放器。
    如果已有四库，直接点击“选择文件夹…”并选择数据库目录。
-   程序会自动完成一次性的准备（展开后约 7 GB，需要几分钟，请预留 12 GB 空间），完成后自动开始识别。
 4. 游戏请用“窗口化”或“无边框窗口”。独占全屏时叠加层会被游戏盖住。
 5. 右键托盘图标可以开关识别库、调整字幕位置和大小、选择语言和音频设备。
+
+6. 在托盘中打开 HUD 布局编辑器，在浏览器中保存 hud-layout.json，再通过“使用自定义布局文件…”导入。
+7. 在“更新”菜单中单独检查字幕、识别指纹和 HUD。若没有匹配的指纹补丁，可使用完整数据库。
 
 常见问题
 - Windows 提示“已保护你的电脑”：点“更多信息”→“仍要运行”（程序还没有数字签名）。
@@ -26,10 +31,15 @@ How to use
 2. Double-click GameSubOverlay.exe. It lives in the notification area (the "Aa" icon), with no console window.
 3. On the first start it asks for the database:
    Choose "Download and verify…" and select a parent directory. Choose it again to resume a download.
+   The standard download is about 2.2 GB (7 GB prepared). Keep 12 GB free.
+   For updated police data and mission lyrics choose "Full database and story lyrics…". Keep 14 GiB free.
+   This downloads three Veyra 2.2.5.9 parts (4.67 GiB total) and extracts just the data into a new folder.
    If already installed, use "Choose folder…" to select the existing database.
-   It is prepared once automatically (about 7 GB, a few minutes, keep 12 GB free), then recognition starts.
 4. Run the game in windowed or borderless mode; exclusive fullscreen covers the overlay.
 5. Right-click the tray icon for libraries, subtitle position and size, languages and the audio device.
+
+6. Open the HUD layout editor in the tray menu. Save hud-layout.json, then select "Use a custom layout file…".
+7. Check subtitles, fingerprints and HUD separately in Updates. Fingerprint patches require a matching database.
 
 Notes
 - "Windows protected your PC": click "More info" -> "Run anyway" (the program is not code-signed yet).

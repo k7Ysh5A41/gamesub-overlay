@@ -94,7 +94,16 @@ same parent folder to resume. If interrupted during preparation, choose the new 
 If you already have the four libraries, select **Choose folder…** and point it at your GameSub
 folder. For a manual installation, extract all four ZIPs (Radio, Music, NPC and Police) into
 the same directory first. The checked database release is `localizationplus-db-2026.12.7`.
-Additional story lyrics require a compatible mission bank and music language pack.
+For the newer police library and mission lyrics choose **Full database and story lyrics…**.
+Allow 14 GiB free. This downloads and verifies three parts of the
+[Veyra 2.2.5.9 full release](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/v2.2.5.9)
+(4.67 GiB total). Only data is extracted into `GameSub-Full-2.2.5.9` (about 7.28 GiB).
+The NVIDIA archive supplies data usable on other GPUs too. Your old folder is preserved.
+
+In **Updates**, check subtitles for the selected language, fingerprint patches and the HUD separately.
+Patches depend on a compatible database. You can switch back to the bundled HUD.
+To position individual elements, open the HUD layout editor from the tray, save `hud-layout.json`
+in your browser and select **Use a custom layout file…**.
 
 ### 3. Play
 
@@ -205,6 +214,8 @@ The LocalizationPlus author distributes the database separately from the source 
 
 - **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases) 下载便携版，解压并运行 `GameSubOverlay.exe`。
 - 首次运行可选择“下载并校验数据库”，预留 12 GB 空间。已有四库可直接选择原来的数据库目录。
-- 在托盘的“字幕设置与预览”里调整颜色、字号和位置，确认后生效。
+- 如需新版警频和剧情歌词，选“完整数据库与剧情歌词…”，预留 14 GiB。程序下载 Veyra 2.2.5.9 三个分卷（约 4.67 GiB），只提取数据到新目录，保留原库。无需安装播放器。
+- 在托盘的“字幕设置与预览”里调整颜色、字号和位置。需要分别移动各模块时，打开 HUD 布局编辑器，在浏览器中保存 `hud-layout.json`，再通过“使用自定义布局文件…”导入。
+- 在“更新”中分别检查当前语言的字幕、识别指纹和 HUD。没有匹配的指纹补丁时，可改用完整库。
 - 界面支持简体中文、繁體中文、English、Español，字幕语言可单独选择。
 - [本次上游适配与验证](docs/VEYRA-0.3.md) · [翻译指南](translations/README.md)
