@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Generate a file delta against audited LocalizationPlus 2.2.4 portable ZIPs."""
+"""Generate a file delta against audited LocalizationPlus portable ZIPs."""
 import argparse
 import hashlib
 import json
@@ -43,7 +43,7 @@ def file_hashes(archive, names):
 def package(bases, staging, output, label, source, *, version="2.2.4", test_only=False):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", label):
         raise ValueError("Invalid update ID.")
-    if version not in ("2.2.2", "2.2.4"):
+    if version not in ("2.2.2", "2.2.4", "2.2.5"):
         raise ValueError("Unsupported portable host version.")
     identity = LEGACY_IDENTITY if version == "2.2.2" else IDENTITY
     player = identity[-1]
@@ -129,7 +129,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--id", required=True)
     parser.add_argument("--source-tree", required=True)
-    parser.add_argument("--version", choices=("2.2.2", "2.2.4"), default="2.2.4")
+    parser.add_argument("--version", choices=("2.2.2", "2.2.4", "2.2.5"), default="2.2.4")
     args = parser.parse_args()
     result = package(args.base, args.staging, args.output, args.id, args.source_tree, version=args.version)
     print(f"{args.output}: {len(result['files'])} changed files, {args.output.stat().st_size:,} bytes")

@@ -8,6 +8,9 @@ Item {
     property var hudState: ({})
     readonly property bool hasContent: layer.hasContent
     readonly property var state: hudState || ({})
+    function languageMode(override) {
+        return override === 0 || override === 1 || override === 2 ? override : Number(state.displayMode || 0)
+    }
     enabled: false
     focus: false
     activeFocusOnTab: false
@@ -20,6 +23,7 @@ Item {
         customLayout: root.state.customLayout || null
         pixelRatio: root.state.pixelRatio || root.Screen.devicePixelRatio
         currentTimeSec: Number(root.state.timeSeconds || 0)
+        uiLocale: root.state.uiLocale || ""
         gameSubCaption: root.state.active === false ? null : root.state.caption || null
         gameSubMusic: root.state.active === false ? null : root.state.music || null
         radioEnabled: root.state.radioEnabled !== false
@@ -28,7 +32,12 @@ Item {
         policeEnabled: root.state.policeEnabled !== false
         musicPosition: root.state.musicPosition || "right"
         musicSize: Number(root.state.musicSize === undefined ? 1 : root.state.musicSize)
-        gameSubDisplayMode: Number(root.state.displayMode || 0)
+        gameSubDisplayMode: root.languageMode()
+        policeLanguageMode: root.languageMode(root.state.policeLanguageMode)
+        policeRadioSize: Number(root.state.policeRadioSize ?? 1)
+        radioDisplayMode: root.languageMode(root.state.radioDisplayMode)
+        npcDisplayMode: root.languageMode(root.state.npcDisplayMode)
+        musicDisplayMode: root.languageMode(root.state.musicDisplayMode)
         gameSubSize: Number(root.state.size === undefined ? 1 : root.state.size)
         gameSubPosition: root.state.position || "belowOfficial"
         bottomInset: Number(root.state.bottomInset || 0)

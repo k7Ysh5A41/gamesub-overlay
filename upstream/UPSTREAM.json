@@ -1,12 +1,12 @@
 {
   "repository": "https://github.com/liusihang/Veyra-LocalizationPlus.git",
-  "commit": "feab65c4dd46d5e2e627f53afda60c850f6b4051",
-  "commit_date": "2026-12-07T23:33:22+08:00",
-  "subject": "Add customizable GameSub HUD layouts and police positions",
+  "commit": "297171f6d3b917ef0fc73f7d691077d94423e12d",
+  "commit_date": "2026-12-15T18:06:37Z",
+  "subject": "Use Medium for Chinese radio, podcast, NPC and music text while preserving subtitle sizes",
   "mapping": {
     "scripts/gamesub": "gamesub",
     "qml/Veyra/overlay": "hud",
     "LICENSE": "LICENSE"
   },
-  "files": 209
+  "files": 290
 }
