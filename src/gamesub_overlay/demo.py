@@ -7,7 +7,26 @@ def _line(key, source, zh, en, **extra):
     return dict(visible=True, audioId=key, source=source, translation=zh, original=en, **extra)
 
 
-def sample_state(kind: str) -> dict:
+def sample_state(kind: str, language: str = 'zh-Hans') -> dict:
+    state = _sample(kind)
+    if language == 'zh-Hans':
+        return state
+    if language == 'zh-Hant':
+        from .hud_i18n import traditional
+        translate = traditional().translate
+    else:
+        translate = lambda _: ''
+    caption = state.get('caption', {})
+    music = state.get('music', {})
+    for line in [caption, *caption.get('channels', []), *music.get('cues', [])]:
+        if 'translation' in line:
+            line['translation'] = translate(line['translation'])
+    if music:
+        music['title'] = translate(music['title']) or 'Sample song'
+    return state
+
+
+def _sample(kind: str) -> dict:
     now = clock_us() / 1e6
     if kind == 'radio':
         return dict(caption=_line('demo-radio', 'radio', '这里是电台字幕示例：周末沿海公路车多，出门记得早点出发。',

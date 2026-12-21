@@ -65,7 +65,7 @@ def installed_pack(data_dir: Path, language: str) -> dict | None:
             continue
         if _meta(upstream[rid]).get('audio_revision') != entry.get('audio_revision'):
             continue  # stale: upstream audio changed since the pack was built
-        usable[library] = dict(entry, path=path)
+        usable[library] = dict(entry, path=path, language=language)
     return usable or None
 
 
@@ -78,4 +78,16 @@ def libraries_with_language(data_dir: Path, language: str) -> set[str]:
         return set()
     ids = {row.get('id') for row in doc.get('resources', [])
            if isinstance(row.get('subtitles'), dict) and language in row['subtitles']}
+    known = {rid for group in LIBRARY_RESOURCES.values() for rid in group}
+    for row in doc.get('resources', []):
+        rid = row.get('id')
+        if rid not in known or rid in ids or not isinstance(row.get('database'), str):
+            continue
+        pack = data_dir / 'languages' / language / (rid + '.sqlite')
+        if pack.is_file() and not pack.is_symlink():
+            meta = _meta(pack.resolve())
+            revision = _meta((data_dir / row['database']).resolve()).get('audio_revision')
+            if (revision and meta.get('resource_id') == rid and meta.get('language') == language
+                    and meta.get('audio_revision') == revision):
+                ids.add(rid)
     return {lib for lib, rids in LIBRARY_RESOURCES.items() if ids & set(rids)}

@@ -118,3 +118,34 @@ def test_check_rejects(repo):
         subpack.export(root / 'GameSub', 'es', 'music')
     with pytest.raises(SystemExit):
         subpack.export(root / 'GameSub', 'es', 'police')
+
+
+def test_worker_selects_community_and_native_packs(repo):
+    from gamesub.resources import load_resources
+    from gamesub_overlay.config import Settings, write_enabled_manifest
+    from gamesub_overlay.database import pack_languages
+    _, data = repo
+    raw = (data / 'resources.json').read_text()
+    doc = json.loads(raw)
+    doc['resources'][0].update(backend='landmark', database='radio/subtitles.zh-Hans.sqlite')
+    original = json.dumps(doc)
+    (data / 'resources.json').write_text(original)
+    sheet = subpack.export(data, 'es', 'radio')
+    fill(sheet, {'audio_a#1': 'Hola.'})
+    subpack.import_sheet(sheet)
+    subpack.build(data, 'es')
+    pack = languagepacks.installed_pack(data, 'es')
+    assert pack
+    manifest = write_enabled_manifest(Settings(data_dir=str(data)), pack)
+    resource, = load_resources(manifest, 'es')
+    assert not resource.subtitle_source_only and resource.subtitles == pack['radio']['path']
+    assert (data / 'resources.json').read_text() == original
+    native = data / 'languages/es/radio.sqlite'
+    native.write_bytes(resource.subtitles.read_bytes())
+    assert pack_languages(data) == {'es'}
+    resource, = load_resources(manifest, 'es')
+    assert resource.subtitles == native
+    with closing(sqlite3.connect(native)) as db, db:
+        db.execute("UPDATE meta SET value='stale' WHERE key='audio_revision'")
+    resource, = load_resources(manifest, 'es')
+    assert resource.subtitles == pack['radio']['path']

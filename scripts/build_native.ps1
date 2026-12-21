@@ -1,15 +1,15 @@
-# Build the upstream native recognition DLLs (gamesub_compat.dll, gs_stream_native.dll)
-# into native-bin/. Requires CMake and Visual Studio 2022 (or Build Tools) with the C++ workload.
+# Build recognition and process audio DLLs into native-bin/.
+# Requires CMake, Visual Studio 2022 C++ tools and a Windows SDK >= 10.0.20348.
 param(
     [string]$Generator = "Visual Studio 17 2022",
     [switch]$Test
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root "build/native"
+$build = Join-Path $root "build/overlay-native"
 $out = Join-Path $root "native-bin"
 
-cmake -S (Join-Path $root "upstream/gamesub/native") -B $build -G $Generator -A x64
+cmake -S (Join-Path $root "native") -B $build -G $Generator -A x64
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 cmake --build $build --config Release --parallel 4
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

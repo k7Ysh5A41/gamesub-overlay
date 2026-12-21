@@ -6,12 +6,16 @@ name: release
 on:
   push:
     tags: ['v*']
+    branches: ['feature/veyra-*']
   workflow_dispatch:   # manual run: builds and uploads the ZIP as a workflow artifact only
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  vodka-hud:
+    uses: ./.github/workflows/vodka-hud.yml
+
   windows:
     runs-on: windows-2022
     steps:
@@ -35,10 +39,22 @@ jobs:
 
       - name: Native recognition libraries
         shell: pwsh
-        run: ./scripts/build_native.ps1
+        run: ./scripts/build_native.ps1 -Test
 
       - name: Tests
-        run: uv run pytest tests -q
+        shell: pwsh
+        run: |
+          # Server runners may ship with audio disabled. Exercise the real process endpoint.
+          foreach ($service in 'AudioEndpointBuilder', 'Audiosrv') {
+            if ((Get-Service $service).StartType -eq 'Disabled') { Set-Service $service -StartupType Manual }
+            Start-Service $service
+          }
+          uv run pytest tests -q -rs
+
+      - name: Offscreen HUD and asset checks
+        env:
+          QT_QUICK_BACKEND: software
+        run: uv run --frozen python tests/render_check.py build/render zh-Hans
 
       - name: Translation checks
         shell: pwsh
@@ -55,11 +71,24 @@ jobs:
           PYTHONPATH: C:\does-not-exist   # the bundled runtime must ignore it
         run: |
           $py = "dist/GameSubOverlay/runtime/python.exe"
-          & $py -X utf8 -c "import numpy, scipy, numba, soundfile, pyaudiowpatch, zstandard, PySide6.QtQuick, gamesub.veyra_worker, gamesub_overlay.app; from gamesub_overlay import paths; assert paths.COMPAT_DLL.is_file() and paths.HUD_QML.is_file(); print('imports ok')"
+          & $py -X utf8 -c "import numpy, scipy, numba, soundfile, pyaudiowpatch, zstandard, PySide6.QtQuick, gamesub.veyra_worker, gamesub_overlay.app; from gamesub_overlay import paths; assert paths.COMPAT_DLL.is_file() and paths.HUD_QML.is_file() and (paths.NATIVE / 'gs_process_audio.dll').is_file(); print('imports ok')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_QUICK_BACKEND = "software"
+          & $py -X utf8 tests/render_check.py build/portable-render en
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $tmp = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP e2e)
           & $py -X utf8 -c "import sys, pathlib; sys.path.insert(0, 'tests'); import test_e2e_worker as t; t.test_replay_produces_captions(pathlib.Path(sys.argv[1])); print('portable e2e ok')" $tmp
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Package the single-file font fix for existing 0.3.1 installations
+        if: github.ref == 'refs/tags/v0.3.2'
+        shell: bash
+        run: |
+          patch=GameSubOverlay-0.3.1-zh-font-fix.zip
+          git -c core.autocrlf=false archive --format=zip -o "dist/$patch" HEAD src/gamesub_overlay/hud_patch.py
+          cd dist
+          sha256sum "$patch" > "$patch.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -68,8 +97,24 @@ jobs:
             dist/*.zip
             dist/*.sha256
 
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, vodka-hud]
+    permissions:
+      contents: write
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameSubOverlay-win64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameSubHUD-vodka
+          path: dist
       - name: Draft release
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

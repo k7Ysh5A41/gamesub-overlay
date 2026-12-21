@@ -6,7 +6,7 @@ import urllib.request
 
 from . import __version__
 
-REPOSITORY = 'jimokulou2-ops/gamesub-overlay'
+REPOSITORY = 'k7Ysh5A41/gamesub-overlay'
 RELEASES_PAGE = f'https://github.com/{REPOSITORY}/releases'
 API = f'https://api.github.com/repos/{REPOSITORY}/releases?per_page=30'
 APP_TAG = re.compile(r'^v\d+(\.\d+)*$')

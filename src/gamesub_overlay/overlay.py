@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtQuick import QQuickView
 
 from . import paths
+from .vodka_hud import VodkaHud
 
 user32 = ctypes.windll.user32 if sys.platform == 'win32' else None
 HWND_TOPMOST = -1
@@ -19,7 +20,7 @@ WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_EX_LAYERED = 0x80, 0x0
 
 
 class HudWindow(QQuickView):
-    def __init__(self, translator=None, style=None):
+    def __init__(self, translator=None, style=None, revision=''):
         super().__init__()
         self.setFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                       | Qt.WindowType.Tool | Qt.WindowType.WindowTransparentForInput
@@ -33,6 +34,8 @@ class HudWindow(QQuickView):
         self.hud = None
         self.patch_problem = ''
         self.style = style
+        self.revision = revision
+        self.vodka_hud = VodkaHud(self)
         self.load(translator)
 
     def load(self, translator=None):
@@ -46,9 +49,22 @@ class HudWindow(QQuickView):
         if self.style is None:
             self.style = CaptionStyle()
         qml = paths.HUD_QML
-        patched, self.patch_problem = patched_hud()
+        from .hud_updates import directory
+        try:
+            patched, self.patch_problem = patched_hud(directory(self.revision) if self.revision else None)
+        except (ValueError, OSError) as exc:
+            if not self.revision:
+                raise
+            patched, self.patch_problem = None, str(exc)
+        if self.revision and patched is None:
+            patched, _ = patched_hud()
+            self.revision = ''
         if patched is not None:
             qml = patched
+        # Keep context properties alive until the QML scene has been destroyed.
+        for obj in (translator, self.style):
+            if obj.parent() is None:
+                obj.setParent(self)
         self.translator = translator
         self.rootContext().setContextProperty('gsTr', translator)
         self.rootContext().setContextProperty('gsStyle', self.style)
@@ -59,10 +75,12 @@ class HudWindow(QQuickView):
         hud = self.rootObject()
         if hud is None or hud.property('hudApiVersion') != 1:
             if qml != paths.HUD_QML:       # never lose the overlay because of our patch
+                self.revision = ''
                 self.patch_problem = 'patched HUD failed to load: ' + '; '.join(self.warnings[-3:])
                 self.setSource(QUrl())
                 self.engine().clearComponentCache()
-                self.setSource(QUrl.fromLocalFile(str(paths.HUD_QML)))
+                qml = paths.HUD_QML
+                self.setSource(QUrl.fromLocalFile(str(qml)))
                 hud = self.rootObject()
             if hud is None or hud.property('hudApiVersion') != 1:
                 raise RuntimeError('无法加载 HUD（upstream/hud/Hud.qml）：' + '; '.join(self.warnings[-3:]))
@@ -70,7 +88,8 @@ class HudWindow(QQuickView):
         self.patched = qml != paths.HUD_QML
 
     def set_state(self, state: dict):
-        self.hud.setProperty('hudState', state)
+        # Tell the standalone HUD to use our translated labels even in music-only scenes.
+        self.hud.setProperty('hudState', dict(state, uiLocale=self.translator.language))
 
     @property
     def has_content(self) -> bool:
@@ -101,12 +120,19 @@ class HudWindow(QQuickView):
 
 
 # -- target window tracking (Win32) --------------------------------------------------
+def window_pid(hwnd) -> int:
+    pid = wintypes.DWORD()
+    if hwnd and user32 is not None:
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
 if user32 is not None:
     kernel32 = ctypes.windll.kernel32
     WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
-    def _process_name(pid: int) -> str:
+    def process_name(pid: int) -> str:
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             return ''
@@ -132,11 +158,10 @@ if user32 is not None:
                 return True
             title = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, title, length + 1)
-            pid = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if pid.value == own_pid:  # never follow our own overlay
+            pid = window_pid(hwnd)
+            if not pid or pid == own_pid:  # never follow our own overlay
                 return True
-            result.append((hwnd, _process_name(pid.value), title.value))
+            result.append((hwnd, process_name(pid), title.value))
             return True
 
         user32.EnumWindows(WNDENUMPROC(callback), 0)
@@ -181,6 +206,9 @@ if user32 is not None:
             return None
         return QRect(origin.x, origin.y, rect.right, rect.bottom)
 else:  # pragma: no cover
+    def process_name(pid):
+        return ''
+
     def top_level_windows():
         return []
 

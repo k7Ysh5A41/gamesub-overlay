@@ -5,21 +5,23 @@ import logging
 from pathlib import Path
 import queue
 import threading
+import tempfile
 import time
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServices, QFont, QGuiApplication,
                            QIcon, QPainter, QPixmap)
-from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QProgressDialog, QSystemTrayIcon
 
 from . import __version__, demo, i18n, overlay, paths
-from .capture import FileSource, LoopbackSource, SOUND_THRESHOLD, list_loopback_devices, probe_devices
+from .capture import (FileSource, LoopbackSource, ProcessSource, PROCESS_AUDIO_MIN_BUILD, SOUND_THRESHOLD,
+                      list_loopback_devices, probe_devices, process_audio_supported)
 from .config import LIBRARIES, MONITOR, Settings, any_library_enabled, settings_dir
 from .hudstate import HudState, load_custom_layout
 from .i18n import tr
 from .languagepacks import installed_pack, libraries_with_language
 from . import hud_i18n, hud_style
-from . import database, subpack, updates
+from . import database, download, subpack, updates
 from .worker import Worker
 
 log = logging.getLogger('gamesub_overlay')
@@ -66,18 +68,25 @@ class OverlayApp:
         self.replay_start = replay_start
         self.loop = loop
         self.demo_mode = demo_mode
+        # Preserve story-song progress across worker restarts, never across game sessions.
+        self._mission_session = tempfile.TemporaryDirectory(prefix='gamesub-')
         self.source = None
         self.worker: Worker | None = None
+        self._credit_retry: tuple[float, int] | None = None
         self.status = ''
         i18n.set_language(self.ui_language)
         i18n.install_qt_translations(app)
         self.state = HudState(settings)
         self.translator = hud_i18n.HudTranslator(self.subtitle_language, settings.data_dir or None)
         self.caption_style = hud_style.CaptionStyle(settings.caption_color, settings.size)
-        self.window = overlay.HudWindow(self.translator, self.caption_style)
+        self.window = overlay.HudWindow(self.translator, self.caption_style, settings.hud_revision)
+        self._updating_resources = False
         self._pushed_revision = -1
         self._last_police_push = 0
         self._target_hwnd = None
+        self._target_pid = 0
+        self._is_vodka = False
+        self._window_audio_pid = None  # None = inactive, 0 = waiting for a window, >0 = selected PID
         self._demo_index = 0
         # first-run hints: shown at most once per session
         self._started_at = time.monotonic()
@@ -87,6 +96,7 @@ class OverlayApp:
         self._audio_hint_done = False
         self._probe_results: queue.Queue = queue.Queue()
         self._message_action = None
+        self._downloading = False
         self._prepare_job: database.PrepareJob | None = None
         self._update: tuple[str, str] | None = None     # (version, page) of a newer release
         self._update_results: queue.Queue = queue.Queue()
@@ -148,13 +158,12 @@ class OverlayApp:
                                                                                      'zh-Hant')
         else:
             self.state.convert, self.state.convert_libraries = None, set()
-        if lang in ('zh-Hans', 'zh-Hant'):
-            self.state.original_only = set()
-        elif lang == 'en':
+        if lang == 'en':
             self.state.force_original = True
         else:
-            covered = set(self.subtitle_pack or {})
-            self.state.original_only = set(LIBRARIES) - covered
+            # The worker validates locale, schema and audio revision before choosing
+            # a drop-in, manifest or community pack. It emits originals on fallback.
+            self.state.original_only = set()
         self.state.revision += 1
 
     def _untranslated_file(self) -> Path:
@@ -202,11 +211,11 @@ class OverlayApp:
 
     def _ask_for_database(self):
         box = QMessageBox(QMessageBox.Icon.Information, APP, tr(
-            'Subtitles need the LocalizationPlus database (about 2.2 GB to download, 7 GB once prepared).\n\n'
-            '1. Download the four database ZIP files (Radio, Music, NPC, Police) from the download page.\n'
-            '2. Extract all of them into one folder, for example D:\\GameSub.\n'
-            '3. Choose that folder here. It is prepared automatically the first time (a few minutes).'))
+            'Choose an existing GameSub folder or download a database. The standard download is 2.2 GB. '
+            'The full download includes updated police data and story lyrics.'))
+        full = box.addButton(tr('Full database and story lyrics…'), QMessageBox.ButtonRole.ActionRole)
         choose = box.addButton(tr('Choose folder…'), QMessageBox.ButtonRole.AcceptRole)
+        install = box.addButton(tr('Download and verify…'), QMessageBox.ButtonRole.ActionRole)
         page = box.addButton(tr('Open the download page'), QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(choose)
@@ -215,9 +224,88 @@ class OverlayApp:
             if box.clickedButton() is page:
                 QDesktopServices.openUrl(QUrl(database.DOWNLOAD_PAGE))
                 continue
-            if box.clickedButton() is choose:
+            if box.clickedButton() is full:
+                self.download_database(full=True)
+            elif box.clickedButton() is install:
+                self.download_database()
+            elif box.clickedButton() is choose:
                 self.choose_data_dir()
             return
+
+    def download_database(self, *, full=False):
+        """Keep the active folder until the new release has finished preparing."""
+        if self._downloading or self._prepare_job:
+            return
+        if full and QMessageBox.question(None, APP, tr(
+                'Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? '
+                'Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.'),
+                defaultButton=QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        folder = QFileDialog.getExistingDirectory(None, tr('Choose a folder for a new database'))
+        if not folder:
+            return
+        parent = Path(folder)
+        if database.low_space(parent, full=full):
+            QMessageBox.warning(None, APP, tr('At least 14 GiB of free space is required.') if full
+                                else tr('At least 12 GB of free space is required.'))
+            return
+        self._downloading = True
+        dialog = QProgressDialog(tr('Checking for database updates…'), tr('Cancel'), 0, 0)
+        dialog.setWindowTitle(APP)
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        dialog.show()
+        events = queue.Queue()
+        cancelled = threading.Event()
+        dialog.canceled.connect(cancelled.set)
+
+        def progress(name, done, total):
+            if cancelled.is_set():
+                raise InterruptedError()
+            events.put(('progress', (name, done, total)))
+
+        def run():
+            try:
+                version, files = download.full_release() if full else download.latest()
+                progress(version, 0, sum(f.size for f in files))
+                target = download.install(parent, version, files, progress, cancelled=cancelled.is_set, full=full)
+                events.put(('ready', target))
+            except Exception as exc:
+                events.put(('error', str(exc)))
+
+        def poll():
+            while not events.empty():
+                event, data = events.get_nowait()
+                if event == 'progress':
+                    if not cancelled.is_set():
+                        name, done, total = data
+                        if name == 'ZIP':
+                            dialog.setRange(0, 0)
+                            dialog.setLabelText(tr('Extracting verified database files…'))
+                            continue
+                        dialog.setMaximum(1000)
+                        dialog.setLabelText(f'{name}   {done // 1048576} / {total // 1048576} MiB')
+                        dialog.setValue(done * 1000 // total)
+                    continue
+                timer.stop()
+                self._downloading = False
+                dialog.deleteLater()
+                if cancelled.is_set():
+                    return
+                if event == 'error':
+                    QMessageBox.warning(None, APP, tr('Database download failed: {error}', error=data))
+                elif database.is_ready(data):
+                    self.set_and_restart(data_dir=str(data))
+                else:
+                    self._begin_prepare(data)
+                return
+
+        timer = QTimer(dialog)
+        timer.timeout.connect(poll)
+        timer.start(150)
+        self._download_dialog = dialog
+        threading.Thread(target=run, daemon=True).start()
 
     def _begin_prepare(self, root: Path):
         if database.low_space(root):
@@ -236,6 +324,9 @@ class OverlayApp:
         if job:
             job.deleteLater()
         if ok:
+            if job:
+                self.settings.data_dir = str(job.root)
+                self.save()
             self._notify(tr('The database is ready.'))
             self.start()
         else:
@@ -243,6 +334,19 @@ class OverlayApp:
             self._notify(self.status, self._popup_menu, warning=True)
 
     # -- updates -----------------------------------------------------------------------
+    def update_component(self, kind):
+        from . import component_dialog
+        if self._updating_resources or self._downloading or self._prepare_job:
+            return
+        self._updating_resources = True
+        try:
+            component_dialog.run(self, kind)
+        except Exception as exc:
+            log.exception('component update failed')
+            QMessageBox.warning(None, APP, tr('Update failed: {error}', error=str(exc)[:500]))
+        finally:
+            self._updating_resources = False
+
     def _check_for_update(self, manual=False):
         if not manual and (not self.settings.check_updates
                            or time.time() - self.settings.last_update_check < updates.CHECK_EVERY_S):
@@ -267,6 +371,10 @@ class OverlayApp:
 
     def start(self):
         self.stop()
+        if self.demo_mode:
+            self._apply_subtitle_language()
+            self._next_demo()
+            return
         if self.settings.data_dir:   # compile community translations if they changed (no-op otherwise)
             subpack.ensure_built(Path(self.settings.data_dir), self.subtitle_language)
         self._apply_subtitle_language()
@@ -276,22 +384,54 @@ class OverlayApp:
         if not any_library_enabled(self.settings):
             self._set_status(tr('All recognition libraries are turned off'))
             return
+        self._open_source()
+
+    @property
+    def _use_window_audio(self):
+        s = self.settings
+        if self.demo_mode or self.replay or s.target_process == MONITOR or not process_audio_supported():
+            return False
+        return s.device is None if s.follow_window_audio is None else s.follow_window_audio
+
+    def _open_source(self):
         try:
             if self.replay:
                 self.source = FileSource(self.replay, self.replay_start, self.loop)
+            elif self._use_window_audio:
+                self._window_audio_pid = self._target_pid
+                if not self._target_pid:
+                    self._set_status(tr('Waiting for the overlay window to capture its audio…'))
+                    return
+                name = overlay.process_name(self._target_pid) or self.settings.target_process or 'Game'
+                self.source = ProcessSource(self._target_pid, name)
             else:
                 self.source = LoopbackSource(self.settings.device)
         except Exception as exc:  # device missing, unsupported format...
+            if self._window_audio_pid:
+                self._window_audio_error(str(exc))
+                return
             log.exception('could not open the audio device %r', self.settings.device)
             self._set_status(tr('Could not open the audio device: {error}', error=exc))
             self._notify(self.status, self._popup_menu, warning=True)
             return
-        log.info('listening to %s (%s)', self.source.name,
-                 'replay' if self.replay else 'follows the default' if self.settings.device is None else 'chosen')
+        log.info('listening to %s (%s)', self.source.name, type(self.source).__name__)
+        self._start_worker()
+
+    def _window_audio_error(self, error):
+        pid = self._window_audio_pid
+        self.stop()
+        self._window_audio_pid = pid  # retry on a new target or manual restart, never open system audio
+        log.error('window audio failed for PID %s: %s', pid, error)
+        self._set_status(tr('Cannot capture window audio ({error}). Check Audio source.', error=error))
+        self._notify(self.status, self._popup_menu, warning=True)
+
+    def _start_worker(self, credit_retries=0):
         lang = self.subtitle_language
+        session = f'mission-{self._window_audio_pid}.json' if self._window_audio_pid else 'mission.json'
         try:
-            self.worker = Worker(self.settings, self.source, 'zh-Hant' if lang == 'zh-Hant' else 'zh-Hans',
-                                 subtitle_pack=self.subtitle_pack)
+            self.worker = Worker(self.settings, self.source, lang, subtitle_pack=self.subtitle_pack,
+                                 mission_session=Path(self._mission_session.name) / session,
+                                 credit_retries=credit_retries)
         except Exception as exc:
             self._set_status(tr('Could not start the recognition backend: {error}', error=exc))
             self._notify(self.status, warning=True)
@@ -300,14 +440,21 @@ class OverlayApp:
             return
         self._set_status(tr('Loading subtitle resources…'))
 
-    def stop(self):
+    def _stop_worker(self):
         if self.worker:
             self.worker.close()
             self.worker = None
+        self._got_result = False
+        self.state.clear()
+        self._pushed_revision = -1
+
+    def stop(self):
+        self._window_audio_pid = None
+        self._credit_retry = None
+        self._stop_worker()
         if self.source:
             self.source.close()
             self.source = None
-        self.state.clear()
 
     def restart(self):
         recording = self.source.recording if self.source else False
@@ -317,6 +464,8 @@ class OverlayApp:
 
     def quit(self):
         self.timer.stop()
+        self.geometry_timer.stop()
+        self.window.vodka_hud.follow(0)
         self.translator.save_unknown(self._untranslated_file())
         if self._prepare_job:
             self._prepare_job.cancel()   # resumes from the verified files next time
@@ -327,15 +476,31 @@ class OverlayApp:
 
     # -- periodic work ---------------------------------------------------------------
     def _tick(self):
+        if isinstance(self.source, ProcessSource) and self.source.error:
+            self._window_audio_error(self.source.error)
+            return
         if getattr(self.source, 'default_changed', False):
             log.info('default output device changed (was %s), reopening', self.source.name)
             self.restart()
             return
+        if self._credit_retry and time.monotonic() >= self._credit_retry[0]:
+            _, retries = self._credit_retry
+            self._credit_retry = None
+            self._start_worker(credit_retries=retries)
         w = self.worker
         if w is not None:
             for event in w.poll_events():
                 kind = event.get('event')
                 if kind == '_failed':
+                    if delay := event.get('retry_delay'):
+                        # Keep the device and any active recording. Discard the
+                        # old worker's events and clear its on-screen state.
+                        if isinstance(self.source, FileSource):
+                            self.source.pause_playback()
+                        self._stop_worker()
+                        self._credit_retry = (time.monotonic() + delay, event['retry_count'])
+                        self._set_status(tr('Recognition timed out. Retrying in {seconds} s…', seconds=delay))
+                        break
                     log.error('recognition backend failed: %s', event['message'])
                     self._set_status(event['message'])
                     self._notify(event['message'], warning=True)
@@ -387,8 +552,12 @@ class OverlayApp:
         if s.target_process != MONITOR:
             patterns = [s.target_process] if s.target_process else s.game_processes
             hwnd = self._target_hwnd
-            if hwnd is None or not overlay.user32 or not overlay.user32.IsWindow(hwnd) or overlay.is_minimized(hwnd):
+            # A recycled HWND must not redirect capture to an unrelated process.
+            if (not hwnd or not self._target_pid or overlay.window_pid(hwnd) != self._target_pid
+                    or overlay.is_minimized(hwnd)):
                 hwnd = self._target_hwnd = overlay.find_window(patterns)
+                self._target_pid = overlay.window_pid(hwnd)
+                self._is_vodka = bool(self._target_pid and overlay.process_name(self._target_pid).lower() == 'vodka.exe')
             if hwnd:
                 if self._window_seen_at is None:
                     self._window_seen_at = time.monotonic()
@@ -400,6 +569,13 @@ class OverlayApp:
                         rect = overlay.physical_to_logical(phys)
             else:
                 self._window_seen_at = None
+        if self._window_audio_pid is not None and self._window_audio_pid != self._target_pid:
+            # Match the exact window used for placement, even when several copies of an
+            # executable are running. Drop all old audio, worker events and HUD state.
+            self.stop()
+            self._open_source()
+        publish = s.vodka_hud and self._is_vodka and rect is not None and not hidden
+        self.window.vodka_hud.follow(self._target_pid if publish else 0, s.fit_16x9)
         if hidden:
             if self.window.isVisible():
                 self.window.hide()
@@ -428,10 +604,12 @@ class OverlayApp:
         now = time.monotonic()
         # 1. No game window: once a subtitle was recognised, or a minute after starting.
         if (not self._window_hint_done and self.settings.target_process != MONITOR and not self._target_hwnd
-                and self.worker is not None and (self._got_result or now - self._started_at > WINDOW_HINT_AFTER_S)):
+                and (self.worker is not None or self._window_audio_pid == 0)
+                and (self._got_result or now - self._started_at > WINDOW_HINT_AFTER_S)):
             self._window_hint_done = True
             name = self.settings.target_process
-            text = (tr('No window of {name} was found.', name=name) if name
+            text = (tr('Waiting for the overlay window to capture its audio…') if self._window_audio_pid == 0
+                    else tr('No window of {name} was found.', name=name) if name
                     else tr('No game window was found, so subtitles cover the whole monitor.'))
             self._notify(text + '\n' + tr('Click here to choose the window to follow.'), self._popup_menu)
         # 2. Game window present but the chosen device has been silent since recognition started.
@@ -448,14 +626,14 @@ class OverlayApp:
             current, results = self._probe_results.get_nowait()
         except queue.Empty:
             return
-        if self.source is None or self.source.heard_sound:
+        if not isinstance(self.source, LoopbackSource) or self.source.index != current or self.source.heard_sound:
             return
         loud = [r for r in results if r[2] > SOUND_THRESHOLD and r[0] != current]
         if loud:
             index, name, _ = loud[0]
             self._notify(tr('No game sound on "{current}", but "{other}" is playing sound.',
                             current=self.source.name, other=name) + '\n' + tr('Click here to switch to it.'),
-                         lambda: self.set_and_restart(device=index))
+                         lambda: self._set_audio_source(index))
         else:
             self._notify(tr('No game sound detected on "{current}". Check that the game is not muted, '
                             'or choose the device under Audio source.', current=self.source.name), self._popup_menu)
@@ -463,7 +641,7 @@ class OverlayApp:
     def _next_demo(self):
         kind = demo.DEMO_KINDS[self._demo_index % len(demo.DEMO_KINDS)]
         self._demo_index += 1
-        sample = demo.sample_state(kind)
+        sample = demo.sample_state(kind, self.subtitle_language)
         self.state.caption = sample.get('caption')
         self.state.music = sample.get('music')
         self.state.police = sample.get('policeStatus')
@@ -504,6 +682,13 @@ class OverlayApp:
         self.save()
         self.caption_style.update(self.settings.caption_color, self.settings.size)   # live, no reload
         self.state.revision += 1
+
+    def preview_settings(self):
+        from .preferences import Preferences
+        dialog = Preferences(self.settings, self.subtitle_language)
+        if dialog.exec() and dialog.values:
+            self.set_display(**dialog.values)
+        dialog.deleteLater()
 
     def choose_caption_color(self):
         current = hud_style.resolve(self.settings.caption_color)
@@ -549,14 +734,26 @@ class OverlayApp:
             return
         self.set_and_restart(data_dir=str(root))
 
+    def open_layout_editor(self):
+        from .hud_patch import layout_editor
+        try:
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(layout_editor()))):
+                raise OSError(tr('Could not open the layout editor.'))
+        except OSError as exc:
+            QMessageBox.warning(None, APP, str(exc))
+
     def choose_layout(self):
         path, _ = QFileDialog.getOpenFileName(None, tr('Choose a HUD layout file'), '', 'hud-layout.json (*.json)')
-        self.settings.custom_layout = path or ''
+        if not path:
+            return
+        layout = load_custom_layout(path)
+        if layout is None:
+            QMessageBox.warning(None, APP, tr('Invalid layout. Your current layout was kept.'))
+            return
+        self.settings.custom_layout = path
         self.save()
-        self.state.custom_layout = load_custom_layout(self.settings.custom_layout)
+        self.state.custom_layout = layout
         self.state.revision += 1
-        if path and self.state.custom_layout is None:
-            QMessageBox.warning(None, APP, tr('The layout file is not valid; the built-in layout is used.'))
 
     def choose_layout_clear(self):
         self.settings.custom_layout = ''
@@ -583,7 +780,11 @@ class OverlayApp:
         """Checklist at the top of the menu: recognition, game window, sound, subtitles."""
         ok, bad, wait = '✓', '✗', '…'
         w, src = self.worker, self.source
-        if w is None:
+        if self._window_audio_pid == 0:
+            return [f'{wait} ' + tr('Waiting for the overlay window to capture its audio…')]
+        if self._credit_retry:
+            lines = [f'{wait} ' + tr('Recognition: starting')]
+        elif w is None:
             lines = [f'{bad} ' + tr('Recognition: stopped')]
         elif not w.ready:
             lines = [f'{wait} ' + tr('Recognition: starting')]
@@ -596,8 +797,9 @@ class OverlayApp:
         else:
             lines.append(f'{bad} ' + tr('Window: no game window (covering the monitor)'))
         if src is None:
-            lines.append(f'{bad} ' + tr('Sound: no audio device'))
-        elif isinstance(src, LoopbackSource):
+            if self._window_audio_pid is None:
+                lines.append(f'{bad} ' + tr('Sound: no audio device'))
+        elif isinstance(src, (LoopbackSource, ProcessSource)):
             lines.append((f'{ok} ' if src.heard_sound else f'{bad} ')
                          + (tr('Sound: {name}', name=src.name) if src.heard_sound
                             else tr('Sound: nothing heard from {name}', name=src.name)))
@@ -613,7 +815,7 @@ class OverlayApp:
         m.clear()
         for line in self._health_lines():
             m.addAction(QAction(line, m, enabled=False))
-        if self.worker is None:              # stopped: the reason (error, no database...) as well
+        if self.worker is None and self._window_audio_pid != 0:  # stopped: include the reason as well
             for line in (self.status or APP).splitlines():
                 m.addAction(QAction(line, m, enabled=False))
         m.addSeparator()
@@ -626,6 +828,10 @@ class OverlayApp:
         libs.addSeparator()
         self._check(libs, tr('Fast police scan (finds calls sooner, about 0.3 more CPU cores)'), s.police_fast_scan,
                     lambda on: self.set_and_restart(police_fast_scan=on))
+        self._check(libs, tr('Run police search in the recognition process (for slow startup)'),
+                    s.police_in_process, lambda on: self.set_and_restart(police_in_process=on))
+        self._check(libs, tr('Filter off-centre radio and music'), s.media_stereo_filter,
+                    lambda on: self.set_and_restart(media_stereo_filter=on))
         npc = libs.addMenu(tr('Pedestrian mode'))
         self._radio_group(npc, [(1, tr('Completion (default)')), (0, tr('Precision (fewer false matches)'))],
                           s.npc_mode, self.set_npc_mode)
@@ -643,15 +849,18 @@ class OverlayApp:
         options = [('', tr('Same as interface ({language})', language=current_ui))]
         codes = list(i18n.SUBTITLE_LANGUAGES)
         codes += [c for c in subpack.languages_with_translations() if c not in codes]
+        local = database.pack_languages(Path(s.data_dir)) if s.data_dir else set()
+        codes += sorted(local - set(codes))
         for code in codes:
             label = i18n.language_name(code)
             if code == 'en':
                 label += ' ' + tr('(original lines)')
-            elif code not in ('zh-Hans', 'zh-Hant') and installed_pack(Path(s.data_dir), code) is None:
+            elif code not in ('zh-Hans', 'zh-Hant') and code not in local and installed_pack(Path(s.data_dir), code) is None:
                 label += ' ' + tr('(not installed, shows English)')
             options.append((code, label))
         self._radio_group(sub, options, s.subtitle_language, self.set_subtitle_language)
 
+        m.addAction(tr('Subtitle settings and preview'), self.preview_settings)
         disp = m.addMenu(tr('Subtitle display'))
         self._radio_group(disp.addMenu(tr('Text')), [(0, tr('Translation first')), (2, tr('Bilingual')),
                                                      (1, tr('Original only'))],
@@ -686,6 +895,7 @@ class OverlayApp:
                               police_position=v if v in ('topLeft', 'bottomRight') else s.police_position,
                               police_status_position=v if v in ('topLeft', 'bottomRight') else s.police_status_position))
         self._check(disp, tr('Reduce motion'), s.reduced_motion, lambda on: self.set_display(reduced_motion=on))
+        disp.addAction(tr('Open HUD layout editor…'), self.open_layout_editor)
         disp.addAction(tr('Use a custom layout file…'), self.choose_layout)
         if s.custom_layout:
             disp.addAction(tr('Stop using the custom layout'), self.choose_layout_clear)
@@ -705,6 +915,17 @@ class OverlayApp:
         place.addSeparator()
         self._check(place, tr('Keep inside the 16:9 picture'), s.fit_16x9,
                     lambda on: (setattr(s, 'fit_16x9', on), self.save(), self._update_geometry()))
+        self._check(place, tr('Draw inside Vodka with VISE'), s.vodka_hud,
+                    lambda on: (setattr(s, 'vodka_hud', on), self.save(), self._update_geometry()))
+        if self._is_vodka and s.vodka_hud:
+            hud = self.window.vodka_hud
+            if hud.active:
+                message = tr('VISE: drawing in the game')
+            elif hud.channel:
+                message = tr('VISE: waiting for a HUD frame')
+            else:
+                message = tr('VISE: no plugin, using the desktop overlay')
+            place.addAction(message).setEnabled(False)
         screens = QGuiApplication.screens()
         if len(screens) > 1:
             mon = place.addMenu(tr('Monitor'))
@@ -717,13 +938,25 @@ class OverlayApp:
                 devices = list_loopback_devices()
             except Exception:
                 devices = []
-            self._radio_group(dev, [(None, tr('Default output device'))] +
+            choices = []
+            if not process_audio_supported():
+                dev.addAction(tr('Window audio requires Windows build {build} or later',
+                                 build=PROCESS_AUDIO_MIN_BUILD)).setEnabled(False)
+            elif s.target_process == MONITOR:
+                dev.addAction(tr('Choose a window under Overlay position to capture its audio')).setEnabled(False)
+            else:
+                choices.append(('window', tr('Follow overlay window (process and children)')))
+            self._radio_group(dev, choices + [(None, tr('Default output device'))] +
                               [(i, tr('{name} ({rate} Hz, {channels} ch)', name=name, rate=rate, channels=ch))
                                for i, name, rate, ch, _ in devices],
-                              s.device, lambda v: self.set_and_restart(device=v))
+                              'window' if self._use_window_audio else s.device, self._set_audio_source)
 
         m.addSeparator()
-        m.addAction(tr('Database folder…'), self.choose_data_dir)
+        m.addAction(tr('Database folder…'), self.choose_data_dir).setEnabled(not self._prepare_job)
+        m.addAction(tr('Download and verify…'), lambda: self.download_database()).setEnabled(
+            not self._downloading and not self._prepare_job and not self.demo_mode)
+        m.addAction(tr('Full database and story lyrics…'), lambda: self.download_database(full=True)).setEnabled(
+            not self._downloading and not self._prepare_job and not self.demo_mode)
         m.addAction(tr('Open the recordings folder'), lambda: self._open(self.record_dir()))
         m.addAction(tr('Open the settings folder'), lambda: self._open(settings_dir()))
         m.addAction(tr('Restart recognition'), self.restart)
@@ -731,6 +964,14 @@ class OverlayApp:
         if self._update:
             m.addAction(tr('Download version {version}…', version=self._update[0]), self._open_update_page)
         upd = m.addMenu(tr('Updates'))
+        available = not (self._downloading or self._prepare_job or self._updating_resources)
+        data_ready = available and not self.demo_mode and bool(s.data_dir) and database.is_ready(Path(s.data_dir))
+        upd.addAction(tr('Update subtitles…'), lambda: self.update_component('subtitles')).setEnabled(data_ready)
+        upd.addAction(tr('Update fingerprints…'), lambda: self.update_component('recognition')).setEnabled(data_ready)
+        upd.addAction(tr('Update HUD…'), lambda: self.update_component('hud')).setEnabled(available)
+        if s.hud_revision:
+            upd.addAction(tr('Restore bundled HUD'), lambda: self.update_component('restore')).setEnabled(available)
+        upd.addSeparator()
         self._check(upd, tr('Check for new versions automatically'), s.check_updates,
                     lambda on: self.set_display(check_updates=on))
         upd.addAction(tr('Check now'), lambda: self._check_for_update(manual=True))
@@ -745,11 +986,27 @@ class OverlayApp:
         return sorted(names, key=str.lower)
 
     def _set_target(self, name: str):
+        previous = self._use_window_audio
         self.settings.target_process = name
+        if not self.demo_mode and not self.replay and process_audio_supported():
+            self.settings.follow_window_audio = name != MONITOR
         self._target_hwnd = None
+        self._target_pid = 0
+        self._is_vodka = False
         self._window_seen_at = None
         self.save()
+        changed = previous != self._use_window_audio
+        if changed:
+            self._window_audio_pid = None  # start() below handles the mode change
         self._update_geometry()
+        if changed:
+            self.start()
+
+    def _set_audio_source(self, value):
+        if value == 'window':
+            self.set_and_restart(follow_window_audio=True)
+        else:
+            self.set_and_restart(follow_window_audio=False, device=value)
 
     @staticmethod
     def _open(path: Path):

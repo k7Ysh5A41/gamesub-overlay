@@ -9,17 +9,14 @@ Song lyrics,歌曲歌词
 Pedestrian NPCs (more CPU),路人 NPC（较耗 CPU）
 Police radio (more CPU and memory),警用频道（较耗 CPU 和内存）
 No database folder set,未设置数据库目录
-"Subtitles need the LocalizationPlus database (about 2.2 GB to download, 7 GB once prepared).
-
-1. Download the four database ZIP files (Radio, Music, NPC, Police) from the download page.
-2. Extract all of them into one folder, for example D:\GameSub.
-3. Choose that folder here. It is prepared automatically the first time (a few minutes).","字幕需要 LocalizationPlus 数据库（下载约 2.2 GB，准备后约 7 GB）。
-
-1. 在下载页下载四个数据库 ZIP（电台、歌曲、路人、警情）。
-2. 把它们全部解压到同一个文件夹，例如 D:\GameSub。
-3. 在这里选择那个文件夹。第一次会自动准备（需要几分钟）。"
+Choose an existing GameSub folder or download a database. The standard download is 2.2 GB. The full download includes updated police data and story lyrics.,选择已有的 GameSub 目录或下载数据库。标准版下载约 2.2 GB，完整版含更新的警方库和剧情歌词。
+Full database and story lyrics…,完整数据库与剧情歌词…
 Choose folder…,选择文件夹…
+Download and verify…,下载并校验数据库…
 Open the download page,打开下载页
+Choose a folder for a new database,选择新数据库的存放目录
+Checking for database updates…,正在检查数据库更新…
+Cancel,取消
 Preparing the database…,正在准备数据库…
 Preparing the database for first use. This takes a few minutes; subtitles start by themselves when it is done.,正在首次准备数据库，需要几分钟；完成后会自动开始显示字幕。
 Loading subtitle resources…,正在加载字幕资源…
@@ -29,19 +26,26 @@ Choose the GameSub database folder,选择 GameSub 数据库目录
 Choose a HUD layout file,选择 HUD 布局文件
 Recognition libraries,识别库
 "Fast police scan (finds calls sooner, about 0.3 more CPU cores)",警频快速检索（更快发现，多约 0.3 核）
+Run police search in the recognition process (for slow startup),在识别进程内搜索警频（适用于启动较慢的电脑）
+Filter off-centre radio and music,过滤明显偏向单侧的电台和音乐
 Pedestrian mode,路人模式
 Record while testing,同时录音（测试用）
 Language,语言
 Interface,界面
 Subtitles,字幕
+Subtitle settings and preview,字幕设置与预览
 Subtitle display,字幕显示
 Reduce motion,减少动画
+Open HUD layout editor…,打开 HUD 布局编辑器…
 Use a custom layout file…,使用自定义布局文件…
 Subtitle timing: {offset} ms,字幕时差：{offset} ms
 Reset,归零
 Overlay position,叠加位置
 Keep inside the 16:9 picture,限制在 16:9 画面内
-Database folder…,数据库目录…
+Draw inside Vodka with VISE,通过 VISE 在 Vodka 内绘制字幕
+VISE: drawing in the game,VISE：游戏内绘制中
+VISE: waiting for a HUD frame,VISE：已连接，等待字幕画面
+"VISE: no plugin, using the desktop overlay",VISE：未连接插件，使用桌面叠加窗口
 Open the recordings folder,打开录音文件夹
 Open the settings folder,打开设置文件夹
 Restart recognition,重新启动识别
@@ -66,7 +70,7 @@ No window of {name} was found.,没有找到 {name} 的窗口。
 Recording started: {path},开始录音：{path}
 Recording saved: {path},录音已保存：{path}
 There is no GameSub database in that folder. Extract all four database ZIP files into one folder and choose that folder.,这个文件夹里没有 GameSub 数据库。请把四个数据库 ZIP 全部解压到同一个文件夹，再选择那个文件夹。
-The layout file is not valid; the built-in layout is used.,布局文件无效，已使用内置布局。
+Invalid layout. Your current layout was kept.,布局文件无效，已保留原有布局。
 Same as interface ({language}),跟随界面（{language}）
 Text,文字
 Size,字号
@@ -86,12 +90,23 @@ Earlier by {ms} ms,提前 {ms} ms
 (game window found),（已找到游戏窗口）
 Monitor,显示器
 Audio source,音频来源
+Follow overlay window (process and children),跟随叠加窗口（仅该进程及其子进程）
+Waiting for the overlay window to capture its audio…,等待叠加目标窗口出现后采集声音…
+Cannot capture window audio ({error}). Check Audio source.,无法采集窗口声音（{error}），请检查“音频来源”。
+Window audio requires Windows build {build} or later,窗口音频需要 Windows 内部版本 {build} 或更高版本
+Choose a window under Overlay position to capture its audio,要采集窗口声音，请先在“叠加位置”选择窗口
 Download version {version}…,下载 {version} 版…
+Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.,下载 Veyra 2.2.5.9（4.67 GiB）并仅提取数据库？数据通用于两种显卡。请预留 14 GiB 空间，原目录会保留。
+At least 14 GiB of free space is required.,请预留至少 14 GiB 空间。
+At least 12 GB of free space is required.,需要至少 12 GB 的可用空间。
+Update failed: {error},更新失败，{error}
 You have the latest version ({version}).,已经是最新版本（{version}）。
 Could not open the audio device: {error},无法打开音频：{error}
 Could not start the recognition backend: {error},无法启动识别后端：{error}
 Click here to choose the window to follow.,点此选择要跟随的窗口。
 Click here to switch to it.,点此切换过去。
+Could not open the layout editor.,无法打开布局编辑器。
+Recognition timed out. Retrying in {seconds} s…,识别进程响应超时，{seconds} 秒后重试…
 Recognition: stopped,识别：已停止
 Window: whole monitor,窗口：覆盖整个显示器
 Sound: no audio device,声音：没有音频设备
@@ -117,6 +132,11 @@ Top left,左上
 Bottom right,右下
 Above the minimap,小地图上方
 Below the wanted stars,通缉星下方
+Database folder…,数据库目录…
+Update subtitles…,更新字幕…
+Update fingerprints…,更新识别指纹…
+Update HUD…,更新 HUD…
+Database download failed: {error},数据库下载失败：{error}
 "No game sound on ""{current}"", but ""{other}"" is playing sound.",“{current}”上没有游戏声音，但“{other}”正在出声。
 Recognition: starting,识别：启动中
 Recognition: running,识别：运行中
@@ -129,12 +149,36 @@ Follow Windows ({language}),跟随系统（{language}）
 "(not installed, shows English)",（未安装，显示英文）
 Whole monitor,整个显示器
 Follow window: {name},跟随窗口：{name}
+Restore bundled HUD,恢复内置 HUD
 Sound: {name},声音：{name}
 Sound: nothing heard from {name},声音：{name} 没有声音
 Automatic: follow the game window,自动：跟随游戏窗口
 Default output device,默认输出设备
 "{name} ({rate} Hz, {channels} ch)",{name}（{rate} Hz，{channels} 声道）
+Extracting verified database files…,正在提取已校验的数据库文件…
 Custom ({color}),自定义（{color}）
+Download and run the HUD code from liusihang/Veyra-LocalizationPlus {tag}? You can restore the bundled HUD from Updates.,下载并运行 liusihang/Veyra-LocalizationPlus {tag} 的 HUD 代码？可从更新菜单恢复内置 HUD。
+Checking HUD version…,正在检查 HUD 版本…
+Up to date,已是最新
+Newer version installed,已安装更高版本
+No matching fingerprint patch,没有匹配的指纹补丁
+Requires a different fingerprint database,需要其他版本的识别库
+Different subtitle edition,字幕版本类型不同
+Missing audio database,未安装识别库
+No published update,尚无已发布的更新
+Check failed,检查失败
+Install selected update,安装选中的更新
+Subtitle updates · {language},字幕更新 · {language}
+Fingerprint updates,识别指纹更新
+Installed the update for {resource}.,{resource} 更新已安装。
+The HUD is up to date.,HUD 已是最新版本。
+Verifying HUD files…,正在校验 HUD 文件…
+Choose one available update. Recognition pauses during installation.,每次可选一项更新，安装时将暂停识别。
+Available · {size} MiB,可更新 · {size} MiB
+Stop recording before updating.,请先停止录音再更新。
+Installing verified data…,正在安装已校验的数据…
+Close other programs using this database. Apply the fingerprint update?,请先关闭其他正在使用此数据库的程序。现在更新指纹吗？
+Preview,预览
 Could not read data from the recognition process,无法读取识别进程返回的数据
 The recognition process exited ({code}),识别进程退出（{code}）
 Subtitles: {detail},字幕：{detail}

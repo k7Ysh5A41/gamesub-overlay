@@ -12,9 +12,11 @@ from pathlib import Path
 import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
-from .police_support import support_update
+from .police_support import support_update, unit_identity
 from .police_semantics import normalize_reviewed_effects
-from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location, merge_single_person
+from .police_ui_metadata import (annotation_is_accepted, common_effects, apply_reviewed_effects,
+                                project_display_location, merge_single_person, report_fields, shared_labels,
+                                expire_person_facts)
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -98,7 +100,9 @@ def project(document):
         for key in ('events', 'grammar_expansions'):
             selected[key] = [e for e in c.get(key, []) if e.get('native_rule_name') == name]
         alternatives.append(_project_rule(dict(document, confirmed=selected)))
-    return {k: v for k, v in alternatives[0].items() if all(a.get(k) == v for a in alternatives[1:])}
+    return {k: shared_labels(v, [a[k] for a in alternatives[1:]])
+            for k, v in alternatives[0].items()
+            if all(k in a and report_fields(a[k]) == report_fields(v) for a in alternatives[1:])}
 
 
 def _project_rule(document):
@@ -120,6 +124,9 @@ def _project_rule(document):
 
     def value(*names):
         return next((p[n].get('value_zh') or p[n].get('value_en', '') for n in names if n in p), '')
+
+    def original(*names):
+        return next((p[n].get('value_en', '') for n in names if n in p), '')
 
     result = {}
     alert = _important_alert(dict(rule_names=rules, speech_context_name=context,
@@ -169,9 +176,10 @@ def _project_rule(document):
         result['wantedPhase'] = dict(state='responding')
 
     # A deployment address describes the deployment, not the suspect's position.
-    place = value('in area', 'at location', 'specific building with address - enterable only',
+    place_slots = ('in area', 'at location', 'specific building with address - enterable only',
                   'specific building - enterable only', 'specific building', 'building name on street',
                   'building name', 'street crossing', 'street', 'area')
+    place = value(*place_slots)
     direction = value('direction bound', 'direction')
     suspect_location = lost or regained or visual or any(r.startswith((
         'commentary: suspect ', 'commentary: tracking location', 'dispatch: suspect spotted',
@@ -184,7 +192,8 @@ def _project_rule(document):
         role = 'incident' if incident_location else 'destination' if any('heading to location' in r for r in rules) else 'reported'
         if 'parking structure' in p:
             place = value('parking structure') + ' · ' + place
-        result['location'] = dict(place=place, source=source, role=role)
+        place_en = ' · '.join(filter(None, (original('parking structure'), original(*place_slots))))
+        result['location'] = dict(place=place, placeLabelEn=place_en, source=source, role=role)
         if direction:
             result['location']['direction'] = direction
     vehicle_rules = any(r.startswith(('dispatch: suspect automobile description',
@@ -212,16 +221,20 @@ def _project_rule(document):
                 entry = next((p[n] for n in slots if n in p), None)
                 if entry:
                     mobility[field] = _vehicle_name(entry.get('value_zh') or entry.get('value_en', ''))
-                    mobility[field + 'Key'] = _vehicle_name(entry.get('value_en', '')).lower()
+                    mobility[field + 'En'] = _vehicle_name(entry.get('value_en', ''))
+                    mobility[field + 'Key'] = mobility[field + 'En'].lower()
             for slot in ('a color', 'color'):
                 if slot in p:
                     mobility['colorKey'] = re.sub(r'^an? ', '', p[slot].get('value_en', '').lower())
                     mobility['colorLabel'] = value(slot)
+                    mobility['colorLabelEn'] = original(slot)
                     break
             if value('a vehicle adjective'):
                 mobility['modifier'] = _vehicle_name(value('a vehicle adjective'))
+                mobility['modifierEn'] = _vehicle_name(original('a vehicle adjective'))
             if value('vehicle era'):
                 mobility['era'] = value('vehicle era')
+                mobility['eraEn'] = original('vehicle era')
             if 'commentary: update - found suspect in a new vehicle' in rules:
                 mobility['newVehicle'] = True
         mobility['description'] = _mobility_description(mobility)
@@ -249,14 +262,17 @@ def _project_rule(document):
     for rule in rules & known.keys():
         _, name = known[rule]
         result['suspects'] = dict(state='identified', label=name, identified=True)
-    clothing = [value(n) for n in ('a ethnicity presenting gender', 'presenting gender', 'ethnicity presenting gender',
-                                  'suspect age', 'suspect build', 'suspect height', 'hair color')]
+    appearance_slots = ('a ethnicity presenting gender', 'presenting gender', 'ethnicity presenting gender',
+                        'suspect age', 'suspect build', 'suspect height', 'hair color')
+    clothing = [value(n) for n in appearance_slots]
     garments = clothing_update(c, rules)
     if garments:
         result['clothing'] = garments
     if any('suspect description' in r or 'new look' in r for r in rules) and any(clothing):
         # No implicit A/B or named-character assignment from voice or pronouns.
-        result['appearance'] = dict(description=' · '.join(v for v in clothing if v), subjectId='unattributed')
+        result['appearance'] = dict(description=' · '.join(v for v in clothing if v),
+                                    descriptionEn=' · '.join(filter(None, map(original, appearance_slots))),
+                                    subjectId='unattributed')
 
     deployment = support_update(c, rules, context)
     if deployment:
@@ -404,6 +420,12 @@ class PoliceCatalog:
         return self.resolve(tuple(aliases))
 
 
+PURSUIT_IDLE_SEC = 120
+LOCATION_TTL_SEC = 120
+MOBILITY_TTL_SEC = 180
+PERSON_TTL_SEC = 300
+
+
 class PoliceState:
     def __init__(self, *, after=-1):
         self.status = {}
@@ -417,9 +439,62 @@ class PoliceState:
         self._checkpoint = {}
         self._cutoff = -1
         self._serial = 0
+        self._last_activity = None
+        self._clock = -1
+        self._idle_boundary = -1
+
+    def expire(self, now):
+        """Advance on the audio clock, even when no recognition lane publishes."""
+        if not isfinite(now):
+            return
+        if (reason := self._check_idle(now)):
+            return reason
+        self._clock = max(self._clock, now)
+        if self.status:
+            self._expire_details(now)
+
+    def _check_idle(self, now):
+        if self._last_activity is None:
+            return
+        deadline = self._last_activity + PURSUIT_IDLE_SEC
+        if now >= deadline:
+            # The first report exactly at the deadline belongs to the new
+            # pursuit. Old lane snapshots must not re-seed the cleared state.
+            self.__init__(after=max(self._pursuit_boundary, self._last_activity))
+            self._idle_boundary = deadline
+            return 'idle_timeout'
+
+    def _expire_details(self, now):
+        status = self.status
+        for key in ('location', 'displayLocation', 'knownLocation', 'deploymentLocation', 'destination'):
+            if key in status and now - status[key]['updatedAt'] >= LOCATION_TTL_SEC:
+                del status[key]
+                status.get('_uiFactMeta', {}).pop(key, None)
+        vehicle = status.get('mobility')
+        changed = expire_person_facts(status, now - PERSON_TTL_SEC)
+        cutoff = now - MOBILITY_TTL_SEC
+        if vehicle and any(k.endswith('UpdatedAt') and t <= cutoff for k, t in vehicle.items()):
+            changed = True
+            if vehicle.get('modeUpdatedAt', vehicle['updatedAt']) <= cutoff:
+                del status['mobility']
+                status.get('_uiFactMeta', {}).pop('mobility', None)
+            else:
+                for field in ('model', 'vehicleClass', 'colorKey', 'modifier', 'era', 'movementDetail'):
+                    if vehicle.get(field+'UpdatedAt', now) <= cutoff:
+                        for key in (field, field+'En', field+'Key', field+'UpdatedAt'):
+                            vehicle.pop(key, None)
+                        if field == 'colorKey':
+                            vehicle.pop('colorLabel', None)
+                            vehicle.pop('colorLabelEn', None)
+                self._describe_mobility(vehicle, vehicle['modeUpdatedAt'])
+        if changed and 'wantedStyle' in status:
+            # Forgetting a trait is not a new sighting and cannot wake the card.
+            stamp = status['wantedStyle']['updatedAt']
+            self._refresh_wanted_style(stamp)
+            self._refresh_action(stamp)
 
     def end_pursuit(self, stamp):
-        if not isfinite(stamp) or stamp <= self._pursuit_boundary:
+        if not isfinite(stamp) or stamp <= self._pursuit_boundary or stamp < self._idle_boundary:
             return False
         later = [report for _,_,_,report in self._history if report.get('startedAt', report['updatedAt']) > stamp]
         self.__init__(after=stamp)
@@ -434,7 +509,7 @@ class PoliceState:
         channel = report.get('channel', '')
         key = (channel,json.dumps(token,sort_keys=True))
         stamp = report['updatedAt']
-        if key in self._seen or stamp <= self._cutoff or not isfinite(stamp):
+        if key in self._seen or stamp <= self._cutoff or stamp < self._idle_boundary or not isfinite(stamp):
             return
         # Recognition can finish after a WASTED cue for a radio call that
         # started before it. The audio onset identifies the old pursuit.
@@ -442,6 +517,8 @@ class PoliceState:
             return
         if report.get('pursuit_reset') == 'suspect_down' and self.end_pursuit(stamp):
             return 'suspect_down'
+        reset = self._check_idle(stamp)
+        self._clock = max(stamp, self._clock)
         self.tokens[channel] = token
         self._seen.add(key)
         self._serial += 1
@@ -463,10 +540,20 @@ class PoliceState:
             self.status = current
             self._seen.discard(old_key)
             self._cutoff = old_stamp
+        if stamp < self._clock:
+            self._expire_details(self._clock)
+        return reset
+
+    def _activity_facts(self):
+        return {k: v for k, v in self.status.items()
+                if k not in ('lastReport', '_uiFactMeta', '_clearedFacts')}
 
     def _reduce(self, report):
         stamp = report['updatedAt']
+        # Replay and ordinary delivery must age facts before merging supplements.
+        self._expire_details(stamp)
         delta = report.get('updates', {})
+        previous = deepcopy(self._activity_facts()) if delta else None
         if "_ui_effects" in delta:
             apply_reviewed_effects(self, delta["_ui_effects"], stamp, report)
         else:
@@ -483,7 +570,11 @@ class PoliceState:
                 item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
                 old = self.status.get('deployments', [])
                 if item.get('stage') != 'reported':
-                    self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
+                    self.status['deployments'] = [i for i in old if unit_identity(i) != unit_identity(item)] + [item]
+        # Skip caption-only, rejected and unchanged effects. lastReport is
+        # diagnostic data and must never prolong a pursuit on its own.
+        if previous is not None and self._activity_facts() != previous:
+            self._last_activity = max(stamp, self._last_activity or 0)
         self._refresh_wanted_style(stamp)
         self._refresh_action(stamp)
         # Keep the complete recognized information, even where no HUD fact is defined.
@@ -560,19 +651,28 @@ class PoliceState:
                    or (replace_conflicts and any(old.get(k) and update.get(k) and old[k] != update[k]
                           for k in ('modelKey', 'vehicleClassKey', 'colorKey'))))
         fact = {} if replace else dict(old)
-        fact.update({k: v for k, v in update.items() if k not in ('description', 'newVehicle')})
-        for key in ('model', 'vehicleClass', 'colorKey', 'modifier', 'era'):
+        for field in ('model', 'vehicleClass', 'colorLabel', 'movementDetail', 'modifier', 'era'):
+            if field in update and field+'En' not in update:
+                fact.pop(field+'En', None)
+        fact.update({k: v for k, v in update.items() if k not in ('description', 'descriptionEn', 'newVehicle')})
+        fact['modeUpdatedAt'] = stamp
+        for key in ('model', 'vehicleClass', 'colorKey', 'modifier', 'era', 'movementDetail'):
             if key in update:
                 fact[key + 'UpdatedAt'] = stamp
+        self._describe_mobility(fact, stamp)
+        return fact
+
+    @staticmethod
+    def _describe_mobility(fact, stamp):
+        fact.pop('description', None)
         fact['description'] = _mobility_description(fact)
         # The single row clock is the oldest displayed component. A model-only
         # supplement must not make an older paint report appear newly confirmed.
         label_key = 'model' if fact.get('model') else 'vehicleClass'
         clocks = [fact.get(label_key + 'UpdatedAt', stamp)]
-        clocks.extend(fact[k + 'UpdatedAt'] for k in ('colorKey', 'modifier', 'era')
+        clocks.extend(fact[k + 'UpdatedAt'] for k in ('colorKey', 'modifier', 'era', 'movementDetail')
                       if fact.get(k) and k + 'UpdatedAt' in fact)
         fact['updatedAt'] = min(clocks)
-        return fact
 
     def snapshot(self):
         if not self.status:
@@ -606,6 +706,9 @@ class PoliceState:
                 result[key] = [person for person in result[key] if person.get('subjectId') != 'suspect_c']
         if result.get('appearance',{}).get('subjectId') == 'suspect_c':
             result.pop('appearance')
+        for group in ('deployments', 'deploymentPlans'):
+            for report in result.get(group, []):
+                report['unitId'] = unit_identity(report)
         movement = result.get('mobility',{})
         if movement.get('mode') in ('swimming','parachute','airborne'):
             # The approved HUD has a movement bucket and vehicle buckets.

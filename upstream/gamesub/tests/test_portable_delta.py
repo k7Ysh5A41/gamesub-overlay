@@ -60,6 +60,28 @@ class PortableDeltaTest(TestCase):
             self.assertEqual((self.install / name).read_bytes(), contents, name)
 
     @patch("apply_portable_delta.require_closed")
+    def test_225_exact_base_applies_and_rolls_back(self, _):
+        self.originals['current-version.txt'] = b'2.2.5\n\n'
+        self.originals['app/package-manifest.json'] = b'{"gpuPackage":"NVIDIA","version":"2.2.5"}'
+        for name in ('current-version.txt', 'app/package-manifest.json'):
+            (self.install / name).write_bytes(self.originals[name])
+        root = self.install.parent
+        with ZipFile(root / 'base225.zip', 'x') as z:
+            for name, body in self.originals.items():
+                z.writestr(name, body)
+        generator.package([root / 'base225.zip'], root / 'stage', root / '225.zip',
+                          'test225', 'fixture', version='2.2.5', test_only=True)
+        update = root / 'update225'
+        with ZipFile(root / '225.zip') as z:
+            z.extractall(update)
+        with patch('sys.stdout', new_callable=io.StringIO):
+            installer.run(update, self.install)
+            self.assertEqual((self.install / 'app/veyra_qml_ui.exe').read_bytes(), b'candidate player')
+            self.assertEqual((self.install / 'current-version.txt').read_bytes(), b'2.2.5\n\n')
+            installer.run(update, self.install, rollback=True)
+        self.assert_original()
+
+    @patch("apply_portable_delta.require_closed")
     def test_only_changed_files_apply_and_restore(self, _):
         manifest = json.loads((self.update / "delta-manifest.json").read_bytes())
         self.assertEqual(set(manifest["files"]), {

@@ -1,12 +1,13 @@
 """Locate the user's GameSub database and run upstream's one-time preparation step.
 
-Users download the LocalizationPlus database ZIPs themselves and extract them into one
+The installer or the user extracts the LocalizationPlus database ZIPs into one
 GameSub folder. That folder first holds only the compressed distribution and a
 prepare-needed.txt marker; `gamesub.prepare_resources` expands it (about 7 GB) and writes
 resources.json plus prepare-ready.txt. We run that step for the user in the background.
 """
 
 import os
+import re
 from pathlib import Path
 import shutil
 
@@ -14,13 +15,22 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
 from . import paths
 
-# Our copy of the database releases (.github/workflows/mirror-database.yml); the original is UPSTREAM_PAGE.
-DOWNLOAD_PAGE = 'https://github.com/jimokulou2-ops/gamesub-overlay/releases?q=mirror'
-UPSTREAM_PAGE = 'https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=database'
+DOWNLOAD_PAGE = 'https://github.com/liusihang/Veyra-LocalizationPlus/releases?q=localizationplus-db'
 REQUEST = 'prepare-needed.txt'
 READY = 'prepare-ready.txt'
 MANIFEST = 'resources.json'
 NEEDED_FREE_BYTES = 12 * 1024 ** 3
+
+
+def pack_languages(root: Path) -> set[str]:
+    """Discover Veyra drop-ins without importing the recognition engine into Qt."""
+    try:
+        return {p.name for p in (root / 'languages').iterdir()
+                if re.fullmatch(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}', p.name)
+                and not p.is_symlink() and p.is_dir()
+                and any((p / f'{rid}.sqlite').is_file() for rid in ('radio', 'music', 'npc', 'police_unified'))}
+    except OSError:
+        return set()
 
 
 def _is_root(folder: Path) -> bool:
@@ -52,9 +62,9 @@ def is_ready(root: Path) -> bool:
     return (root / MANIFEST).is_file() and not needs_prepare(root)
 
 
-def low_space(root: Path) -> bool:
+def low_space(root: Path, *, full=False) -> bool:
     try:
-        return shutil.disk_usage(root).free < NEEDED_FREE_BYTES
+        return shutil.disk_usage(root).free < (14 * 1024**3 if full else NEEDED_FREE_BYTES)
     except OSError:
         return False
 

@@ -11,6 +11,7 @@ upstream/          上游代码原样拷贝（勿手改，用 scripts/sync_upstr
   gamesub/tests/   上游测试
   hud/             Qt Quick HUD（入口 Hud.qml）、字体、离线布局编辑器
   UPSTREAM.json    当前同步的上游提交
+native/            Windows 进程音频采集和原生库构建入口
 src/gamesub_overlay/  本项目自己的代码：采集、后端进程管理、hudState、叠加窗口、托盘
 tests/             本项目的测试（端到端识别、HUD 离屏渲染）
 translations/      界面和字幕的社区翻译（只有 key 和译文，见其中的 README）
@@ -21,11 +22,11 @@ docs/              路线图与性能报告
 
 ## 开发环境
 
-需要：Windows 10/11 x64、[uv](https://docs.astral.sh/uv/)、CMake、Visual Studio 2022 或 Build Tools（C++ 工作负载）。
+需要：Windows 10/11 x64、[uv](https://docs.astral.sh/uv/)、CMake、Visual Studio 2022 或 Build Tools（C++ 工作负载及 Windows SDK 10.0.20348 或更高版本）。
 
 ```powershell
 uv sync                                   # 创建 Python 3.12 环境并安装依赖
-pwsh scripts/build_native.ps1             # 编译 gamesub_compat.dll 与 gs_stream_native.dll 到 native-bin/
+pwsh scripts/build_native.ps1             # 编译识别库与 gs_process_audio.dll 到 native-bin/
 uv run pytest -q                          # 运行上游测试和本项目测试
 ```
 

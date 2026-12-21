@@ -1,33 +1,37 @@
 """Build a translatable copy of the upstream HUD QML without editing upstream/.
 
-The copy lives in %LOCALAPPDATA%\\GameSubOverlay\\hud\\<hash>\\ (hash of the upstream QML and of
+The copy lives in %LOCALAPPDATA%\\GameSubOverlay\\hud\\<hash>\\ (hash of the upstream QML/JS and of
 PATCH_VERSION) and differs from upstream only in display code:
 
   * PoliceChannelOverlay.qml: every `text:` binding of the status card is wrapped in
     gsTr.t(...), except the subtitle lines (they already follow the subtitle language);
     width reservations measured on Chinese sample text use the translated text
   * GameSubCaption.qml: the 电台：/播客：/路人： prefixes go through gsTr.t
-  * font paths point back to upstream/hud/fonts, so the 33 MB of fonts are not copied
+  * font paths point back to upstream/hud/fonts, so the fonts are not copied
 
 Logic that compares Chinese values (unit === "路障" ...) is left alone. If upstream changes so
 that a rule no longer matches, the unpatched HUD is used (Chinese labels) and the reason is
 returned, instead of risking a broken overlay.
 """
 
+from functools import cache
 import hashlib
+import logging
 import os
 from pathlib import Path
 import re
 import shutil
+import sys
 
 from PySide6.QtCore import QUrl
+from PySide6.QtGui import QFontDatabase, QGuiApplication
 
 from . import paths
 
-PATCH_VERSION = 5
+PATCH_VERSION = 9
 CJK = re.compile(r'[㐀-鿿]')
 # `text:` bindings that show subtitles, not card labels (matched on their expression).
-SUBTITLE_BINDINGS = ('ticker.', 'plate.singleLine(', 'plate.presented')
+SUBTITLE_BINDINGS = ('ticker.', 'tickerText.', 'plate.singleLine(', 'plate.presented')
 CONTINUES = ('?', ':', '||', '&&', '+', '.', ')')
 
 
@@ -100,9 +104,6 @@ def wrap_text_bindings(source: str) -> tuple[str, int]:
 
 # Width measurements of subtitle lines stay as they are (those lines are not translated here).
 SUBTITLE_MEASURE = re.compile(r'\bline\b|singleLine|sourceText|value\.text')
-LABEL_COLUMN = 'readonly property int labelColumnWidth: 60'
-# Labels shown in the fixed-width label column of the police card.
-COLUMN_LABELS = ('载具', '移动', '已知位置', '警力部署点')
 
 
 def wrap_measures(source: str) -> tuple[str, int]:
@@ -133,20 +134,17 @@ def wrap_measures(source: str) -> tuple[str, int]:
 
 # Police radio lines follow the caption colour (light colours only) and size.
 POLICE_STYLE = (
-    (r'(textObjectName: "policeCaptionPrimaryLine"\s*\n\s*color: )root\.cInkPrimary',
-     r'\1(gsStyle.plateColor || root.cInkPrimary)'),
-    (r'(textObjectName: "policeCaptionSourceLine"\s*\n\s*color: )root\.cSourceText',
-     r'\1(gsStyle.plateSecondaryColor || root.cSourceText)'),
-    (r'readonly property int pxCaption: 16', 'readonly property real pxCaption: Math.round(16*gsStyle.scale)'),
-    (r'readonly property int pxSource: 14', 'readonly property real pxSource: Math.round(14*gsStyle.scale)'),
+    (r'(textObjectName: "policeCaptionPrimaryLine"\s*\n\s*color: )(.+)', r'\1(gsStyle?.plateColor || (\2))'),
+    (r'(textObjectName: "policeCaptionSourceLine"\s*\n\s*color: )(.+)', r'\1(gsStyle?.plateSecondaryColor || (\2))'),
+    (r'(readonly property int pxCaption: )(.+)', r'\1Math.round(\2 * (gsStyle?.scale ?? 1))'),
+    (r'(readonly property int pxSource: )(.+)', r'\1Math.round(\2 * (gsStyle?.scale ?? 1))'),
 )
-# Lyrics follow the caption colour and size.
 LYRICS_STYLE = (
-    (r'color:line\.current \? "#FAFAFA" : "#E5E5E5"(\s*\n\s*)style:Text\.Outline; styleColor:"#141418"',
-     r'color:line.current ? gsStyle.primaryColor : gsStyle.secondaryColor\1style:Text.Outline; styleColor:gsStyle.outlineColor'),
-    (r'font\.weight:Font\.Normal; color:"#E5E5E5"; style:Text\.Outline; styleColor:"#141418"',
-     'font.weight:Font.Normal; color:gsStyle.secondaryColor; style:Text.Outline; styleColor:gsStyle.outlineColor'),
-    (r'(\[\d+,\d+,\d+\]\[Math\.max\(0,Math\.min\(2,sizePreset\)\)\])', r'(\1*gsStyle.scale)'),
+    (r'color:line\.current \|\| root.chineseCaption\(text\) \? "#FAFAFA" : "#E5E5E5"',
+     'color:line.current ? gsStyle?.primaryColor ?? "white" : gsStyle?.secondaryColor ?? "white"'),
+    (r'color:root.chineseCaption\(text\) \? "#FAFAFA" : "#E5E5E5"; strongOutline:',
+     'color:gsStyle?.secondaryColor ?? "white"; strongOutline:'),
+    (r'(\[\d+,\d+,\d+\]\[Math\.max\(0,Math\.min\(2,sizePreset\)\)\])', r'(\1*(gsStyle?.scale ?? 1))'),
 )
 
 
@@ -172,25 +170,22 @@ def patch_police(source: str) -> tuple[str, list[str]]:
     source, n = wrap_measures(source)
     if n < 10:
         problems.append(f'only {n} width measurements found')
-    if source.count(LABEL_COLUMN) != 1:
-        problems.append('label column width not found')
-    widths = ', '.join(f'metaMetrics.advanceWidth(gsTr.t("{label}"))' for label in COLUMN_LABELS)
-    source = source.replace(LABEL_COLUMN, 'readonly property int labelColumnWidth: '
-                            f'Math.max(60, Math.ceil(Math.max({widths})) + 8)')
+    # Upstream now measures the label column dynamically, including translated widths.
     return source, problems
 
 
-# Caption style (hud_style.CaptionStyle, context property gsStyle): text colours and size table.
 CAPTION_STYLE = (
-    ('color: "#FAFAFA"', 'color: gsStyle.primaryColor', 1),
-    ('color: "#E5E5E5"', 'color: gsStyle.secondaryColor', 1),
-    ('styleColor: "#141418"', 'styleColor: gsStyle.outlineColor', 2),
-    ('[24,27,32][Math.max(0,Math.min(2,sizePreset))]', 'gsStyle.basePx', 1),
+    ('color: root.npc || root.chinesePrimary ? "#FAFAFA" : "#F5F5F5"',
+     'color: gsStyle ? gsStyle.primaryColor : "white"', 1),
+    ('color: root.chineseSecondary ? "#FAFAFA" : root.npc ? "#E5E5E5" : "#FFFFFF"',
+     'color: gsStyle ? gsStyle.secondaryColor : "white"', 1),
+    ('styleColor: "black"', 'styleColor: gsStyle ? gsStyle.outlineColor : "black"', 1),
+    ('[20,24,32][Math.max(0,Math.min(2,sizePreset))]', '(gsStyle ? gsStyle.basePx : 24)', 1),
     # The bottom band starts at a fixed 87.2% of the picture, which squeezes bilingual or larger
     # text. Let it grow upwards to fit the chosen size (the text stays anchored to the bottom).
     ('r.y+r.height*.872',
      'Math.min(r.y+r.height*.872, bottom-(9+(2+(secondary.length > 0 ? .8 : 0))*lineRatio'
-     '*gsStyle.basePx*Math.min(r.width/1920,r.height/1080)))', 1),
+     '*(gsStyle ? gsStyle.basePx : 24)*Math.min(r.width/1920,r.height/1080)))', 1),
 )
 
 
@@ -201,39 +196,80 @@ def patch_caption(source: str) -> tuple[str, list[str]]:
             problems.append(f'caption style {old!r} found {source.count(old)} times, expected {count}')
         source = source.replace(old, new)
     for label in ('"电台："', '"播客："', '"路人："'):
-        if source.count(label) != 1:
+        if source.count(f'qsTr({label})') != 1:
             problems.append(f'caption prefix {label} not found once')
-        source = source.replace(label, f'gsTr.t({label})')
+        source = source.replace(f'qsTr({label})', f'gsTr.t({label})')
     return source, problems
 
 
-PATCHES = {'PoliceChannelOverlay.qml': patch_police, 'GameSubCaption.qml': patch_caption,
+# Keep the locale available even when only music or police is active.
+def patch_root(source: str) -> tuple[str, list[str]]:
+    return _apply(source, [(r'(uiLocale: root.state.uiLocale .*)', r'\1\n        subtitleLocale: root.state.uiLocale || "zh-Hans"')], 'HUD')
+
+
+PATCHES = {'Hud.qml': patch_root, 'PoliceChannelOverlay.qml': patch_police, 'GameSubCaption.qml': patch_caption,
            'RadioLyricsOverlay.qml': patch_lyrics}
 
 
-def _fonts(source: str) -> str:
-    url = QUrl.fromLocalFile(str(paths.HUD_DIR / 'fonts')).toString()
-    return re.sub(r'(source:\s*")fonts/', lambda m: m.group(1) + url + '/', source)
+def _han_fallback(families) -> str:
+    # Windows can shape text with the installed Source Han Sans SC 1.x glyph
+    # indices and draw them with our 2.x outlines. Avoid registering both faces.
+    installed = next((name for name in ('Source Han Sans SC', '思源黑体',
+                                        'Source Han Sans SC Medium', '思源黑体 Medium')
+                      if name in families), '')
+    if not installed:
+        return ''
+    return next((name for name in ('Microsoft YaHei UI', '微软雅黑 UI', 'Microsoft YaHei', '微软雅黑')
+                 if name in families), installed)
 
 
-def patched_hud() -> tuple[Path | None, str]:
+@cache
+def _system_han_font() -> str:
+    # Snapshot before the first QML load. On preview/reload the application's
+    # own fonts will also appear in QFontDatabase.
+    if sys.platform != 'win32':
+        return ''
+    family = _han_fallback(set(QFontDatabase.families()))
+    if family:
+        logging.getLogger(__name__).info('Source Han Sans SC already installed, using %s for HUD text', family)
+    return family
+
+
+_HAN_LOADER = re.compile(
+    r'FontLoader\s*\{\s*id:\s*(\w+)\s*;\s*source:\s*"fonts/SourceHanSansSC-(?:Regular|Medium)\.otf"\s*;?\s*\}'
+)
+
+
+def _asset_urls(source: str, directory: Path) -> str:
+    url = QUrl.fromLocalFile(str(directory)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
+    return re.sub(r'"(fonts|icons)/', lambda m: f'"{url}/{m[1]}/', source)
+
+
+def patched_hud(directory: Path | None = None) -> tuple[Path | None, str]:
     """(path of the patched Hud.qml, '') or (None, reason) when the upstream QML cannot be patched."""
-    qml_files = sorted(paths.HUD_DIR.glob('*.qml'))
-    digest = hashlib.sha1(f'v{PATCH_VERSION}|{paths.HUD_DIR}'.encode())
-    for f in qml_files:
+    directory = directory or paths.HUD_DIR
+    assets = sorted(p for p in directory.iterdir() if p.suffix in ('.qml', '.js'))
+    family = _system_han_font() if QGuiApplication.instance() else ''
+    digest = hashlib.sha1(f'v{PATCH_VERSION}|{directory}|{family}'.encode())
+    for f in assets:
         digest.update(f.name.encode())
         digest.update(f.read_bytes())
     target = cache_root() / digest.hexdigest()[:16]
-    if (target / 'Hud.qml').is_file():
+    if PATCHES.keys() <= {f.name for f in assets} and all((target / f.name).is_file() for f in assets):
         return target / 'Hud.qml', ''
     problems = []
     texts = {}
-    for f in qml_files:
+    for f in assets:
         text = f.read_text('utf-8')
         if f.name in PATCHES:
             text, found = PATCHES[f.name](text)
             problems += [f'{f.name}: {p}' for p in found]
-        texts[f.name] = _fonts(text)
+        if family and f.suffix == '.qml':
+            # Retain the name/status bindings used by captions, police and lyrics.
+            text = _HAN_LOADER.sub(
+                rf'QtObject {{ id: \1; readonly property string name: "{family}"; '
+                r'readonly property int status: FontLoader.Ready }', text)
+        texts[f.name] = _asset_urls(text, directory) if f.suffix == '.qml' else text
     missing = set(PATCHES) - set(texts)
     if missing:
         problems.append('missing ' + ', '.join(sorted(missing)))
@@ -251,3 +287,28 @@ def patched_hud() -> tuple[Path | None, str]:
         if old != target and old.is_dir():
             shutil.rmtree(old, ignore_errors=True)
     return target / 'Hud.qml', ''
+
+
+def layout_editor() -> Path:
+    """Run Veyra's complete offline editor with standalone import instructions."""
+    root = cache_root().parent / 'layout-editor'
+    root.mkdir(parents=True, exist_ok=True)
+    html = (paths.HUD_DIR / 'hud-layout-editor.html').read_text('utf-8')
+    html = re.sub(r'<p>保存为 <code>hud-layout.json</code>.*?</p>',
+                  '<p>保存 hud-layout.json，然后在 GameSub Overlay 托盘的显示菜单中选择自定义布局文件。</p>', html)
+    html = html.replace('将 hud-layout.json 放入 GameSub/ui，重启后到设置开启自定义布局。',
+                        '请在 GameSub Overlay 托盘的显示菜单中选择保存的布局文件。')
+    html = html.replace('背景是实机截图。', '可选择本地游戏录像作为背景。')
+    html = html.replace('默认截图', '默认背景').replace('实机游玩截图', '预览背景')
+    # The optional gameplay still is not distributed with the open-source editor.
+    html = html.replace('still.src="hud-preview-gameplay.jpg";', '''
+    const canvas=document.createElement("canvas");
+    canvas.width=960; canvas.height=540;
+    const ctx=canvas.getContext("2d"), bg=ctx.createLinearGradient(0,0,0,540);
+    bg.addColorStop(0,"#687787"); bg.addColorStop(.55,"#354050"); bg.addColorStop(1,"#1a2029");
+    ctx.fillStyle=bg; ctx.fillRect(0,0,960,540);
+    still.src=canvas.toDataURL();''')
+    shutil.copytree(paths.HUD_DIR / 'hud-preview', root / 'hud-preview', dirs_exist_ok=True)
+    page = root / 'hud-layout-editor.html'
+    page.write_text(html, 'utf-8')
+    return page

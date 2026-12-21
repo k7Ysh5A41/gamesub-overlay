@@ -12,7 +12,7 @@ our own code lives in src/ and adapts to upstream instead of patching it.
 import argparse
 import json
 from pathlib import Path
-import shutil
+import tarfile
 import subprocess
 import tempfile
 
@@ -33,48 +33,73 @@ def git(*args, cwd=None):
                           capture_output=True).stdout.strip()
 
 
-def copy(source, ref):
-    if DEST.exists():
-        shutil.rmtree(DEST)
-    files = 0
-    for src_rel, dst_rel in MAPPING.items():
-        src, dst = source / src_rel, DEST / dst_rel
-        if not src.exists():
-            raise SystemExit(f'upstream path missing: {src_rel}')
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.is_dir():
-            shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-            files += sum(1 for p in dst.rglob('*') if p.is_file())
-        else:
-            shutil.copy2(src, dst)
-            files += 1
+def stage(source, ref, dest, repo):
+    # Export tracked blobs for the recorded commit. Local build products, edits
+    # and ignored data in a developer's checkout must never be vendored.
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(['git', 'archive', '--format=tar', ref, '--', *MAPPING],
+                       cwd=source, stdout=archive, check=True)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as tar:
+            for entry in tar:
+                if not (entry.isfile() or entry.isdir()):
+                    raise SystemExit(f'Unsupported upstream entry: {entry.name}')
+                tar.extract(entry, dest, filter='data')
+    for name, local in MAPPING.items():
+        if name != local:
+            (dest / name).rename(dest / local)
+    (dest / 'scripts').rmdir()
+    (dest / 'qml/Veyra').rmdir()
+    (dest / 'qml').rmdir()
+    for required in ('hud/Hud.qml', 'hud/HudLanguage.js', 'gamesub/python/gamesub/veyra_worker.py', 'LICENSE'):
+        if not (dest / required).is_file():
+            raise SystemExit(f'Incomplete upstream snapshot: {required}')
+    files = sum(p.is_file() for p in dest.rglob('*'))
     info = dict(
-        repository=git('remote', 'get-url', 'origin', cwd=source) if (source / '.git').exists() else str(source),
+        repository=repo,
         commit=ref,
         commit_date=git('log', '-1', '--format=%cI', ref, cwd=source),
         subject=git('log', '-1', '--format=%s', ref, cwd=source),
         mapping=MAPPING,
         files=files,
     )
-    (DEST / 'UPSTREAM.json').write_text(json.dumps(info, ensure_ascii=False, indent=2) + '\n', 'utf-8')
-    print(f"upstream/ <- {info['repository']} @ {ref[:12]} ({files} files)")
+    (dest / 'UPSTREAM.json').write_text(json.dumps(info, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    return files
+
+
+def copy(source, ref, repo):
+    if git('status', '--porcelain', '--', 'upstream', cwd=ROOT):
+        raise SystemExit('Commit or move changes under upstream/ before syncing')
+    # Assemble on the same volume before moving the current snapshot out of the way.
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        dest, backup = Path(tmp) / 'new', Path(tmp) / 'previous'
+        files = stage(source, ref, dest, repo)
+        if DEST.exists():
+            DEST.rename(backup)
+        try:
+            dest.rename(DEST)
+        except OSError:
+            if backup.exists():
+                backup.rename(DEST)
+            raise
+    print(f'upstream/ <- {ref[:12]} ({files} files)')
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--repo', default=DEFAULT_REPO)
-    p.add_argument('--ref', default='main')
+    p.add_argument('--ref', help='upstream revision (default main, or HEAD for --source)')
     p.add_argument('--source', type=Path, help='use an existing local checkout instead of cloning')
     a = p.parse_args()
     if a.source:
-        copy(a.source.resolve(), git('rev-parse', a.ref, cwd=a.source))
+        ref = git('rev-parse', '--verify', '--end-of-options', (a.ref or 'HEAD') + '^{commit}', cwd=a.source)
+        copy(a.source.resolve(), ref, a.repo)
         return
     with tempfile.TemporaryDirectory() as tmp:
         checkout = Path(tmp) / 'src'
         git('clone', '--quiet', '--filter=blob:none', '--no-checkout', a.repo, str(checkout))
-        git('sparse-checkout', 'set', '--no-cone', *[f'/{k}' for k in MAPPING], cwd=checkout)
-        git('checkout', '--quiet', a.ref, cwd=checkout)
-        copy(checkout, git('rev-parse', 'HEAD', cwd=checkout))
+        ref = git('rev-parse', '--verify', '--end-of-options', (a.ref or 'main') + '^{commit}', cwd=checkout)
+        copy(checkout, ref, a.repo)
 
 
 if __name__ == '__main__':

@@ -329,7 +329,7 @@ def build(data_dir: Path, lang: str, quiet=False) -> Path | None:
             db.execute('CREATE TABLE subtitle_cue(audio_id TEXT, a REAL, b REAL, src TEXT, zh TEXT, speaker TEXT)')
             db.execute('CREATE INDEX cue_time ON subtitle_cue(audio_id, a)')
             keep = {k: v for k, v in meta.items() if k in ('resource_id', 'audio_revision', 'subtitle_revision')}
-            keep['pack_language'] = lang
+            keep['pack_language'] = keep['language'] = lang
             db.executemany('INSERT INTO meta VALUES (?, ?)', keep.items())
             rows = []
             for key, chk, a, b, src, _zh, speaker in cues:
