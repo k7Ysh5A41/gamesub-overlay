@@ -38,7 +38,7 @@ jobs:
       - name: Stage the optional v0.3.0 preview patch
         shell: pwsh
         run: |
-          if (!(Select-String src/gamesub_overlay/__init__.py -SimpleMatch "__version__ = '0.3.0'")) { throw 'Check the patch baseline' }
+          if (!(Select-String -Path src/gamesub_overlay/__init__.py -Pattern "__version__ = '0.3.0'" -SimpleMatch -Quiet)) { throw 'Check the patch baseline' }
           ./scripts/build_native.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $dest = 'build/preview/GameSubOverlay'
