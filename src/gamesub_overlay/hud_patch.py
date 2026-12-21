@@ -14,17 +14,21 @@ that a rule no longer matches, the unpatched HUD is used (Chinese labels) and th
 returned, instead of risking a broken overlay.
 """
 
+from functools import cache
 import hashlib
+import logging
 import os
 from pathlib import Path
 import re
 import shutil
+import sys
 
 from PySide6.QtCore import QUrl
+from PySide6.QtGui import QFontDatabase, QGuiApplication
 
 from . import paths
 
-PATCH_VERSION = 8
+PATCH_VERSION = 9
 CJK = re.compile(r'[㐀-鿿]')
 # `text:` bindings that show subtitles, not card labels (matched on their expression).
 SUBTITLE_BINDINGS = ('ticker.', 'tickerText.', 'plate.singleLine(', 'plate.presented')
@@ -207,6 +211,35 @@ PATCHES = {'Hud.qml': patch_root, 'PoliceChannelOverlay.qml': patch_police, 'Gam
            'RadioLyricsOverlay.qml': patch_lyrics}
 
 
+def _han_fallback(families) -> str:
+    # Windows can shape text with the installed Source Han Sans SC 1.x glyph
+    # indices and draw them with our 2.x outlines. Avoid registering both faces.
+    installed = next((name for name in ('Source Han Sans SC', '思源黑体',
+                                        'Source Han Sans SC Medium', '思源黑体 Medium')
+                      if name in families), '')
+    if not installed:
+        return ''
+    return next((name for name in ('Microsoft YaHei UI', '微软雅黑 UI', 'Microsoft YaHei', '微软雅黑')
+                 if name in families), installed)
+
+
+@cache
+def _system_han_font() -> str:
+    # Snapshot before the first QML load. On preview/reload the application's
+    # own fonts will also appear in QFontDatabase.
+    if sys.platform != 'win32':
+        return ''
+    family = _han_fallback(set(QFontDatabase.families()))
+    if family:
+        logging.getLogger(__name__).info('Source Han Sans SC already installed, using %s for HUD text', family)
+    return family
+
+
+_HAN_LOADER = re.compile(
+    r'FontLoader\s*\{\s*id:\s*(\w+)\s*;\s*source:\s*"fonts/SourceHanSansSC-(?:Regular|Medium)\.otf"\s*;?\s*\}'
+)
+
+
 def _asset_urls(source: str, directory: Path) -> str:
     url = QUrl.fromLocalFile(str(directory)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
     return re.sub(r'"(fonts|icons)/', lambda m: f'"{url}/{m[1]}/', source)
@@ -216,7 +249,8 @@ def patched_hud(directory: Path | None = None) -> tuple[Path | None, str]:
     """(path of the patched Hud.qml, '') or (None, reason) when the upstream QML cannot be patched."""
     directory = directory or paths.HUD_DIR
     assets = sorted(p for p in directory.iterdir() if p.suffix in ('.qml', '.js'))
-    digest = hashlib.sha1(f'v{PATCH_VERSION}|{directory}'.encode())
+    family = _system_han_font() if QGuiApplication.instance() else ''
+    digest = hashlib.sha1(f'v{PATCH_VERSION}|{directory}|{family}'.encode())
     for f in assets:
         digest.update(f.name.encode())
         digest.update(f.read_bytes())
@@ -230,6 +264,11 @@ def patched_hud(directory: Path | None = None) -> tuple[Path | None, str]:
         if f.name in PATCHES:
             text, found = PATCHES[f.name](text)
             problems += [f'{f.name}: {p}' for p in found]
+        if family and f.suffix == '.qml':
+            # Retain the name/status bindings used by captions, police and lyrics.
+            text = _HAN_LOADER.sub(
+                rf'QtObject {{ id: \1; readonly property string name: "{family}"; '
+                r'readonly property int status: FontLoader.Ready }', text)
         texts[f.name] = _asset_urls(text, directory) if f.suffix == '.qml' else text
     missing = set(PATCHES) - set(texts)
     if missing:

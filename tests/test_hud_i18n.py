@@ -71,6 +71,44 @@ def test_patched_hud_loads(app):
     assert win.patched and not win.patch_problem, win.warnings
 
 
+def test_installed_han_family_selection():
+    assert not hud_patch._han_fallback({'Source Han Sans SC VF', 'Microsoft YaHei UI'})
+    assert hud_patch._han_fallback({'Source Han Sans SC', 'Microsoft YaHei UI'}) == 'Microsoft YaHei UI'
+    assert hud_patch._han_fallback({'思源黑体 Medium', '微软雅黑'}) == '微软雅黑'
+    assert hud_patch._han_fallback({'Source Han Sans SC Medium'}) == 'Source Han Sans SC Medium'
+
+
+def test_han_font_collision_changes_cache_and_skips_both_static_fonts(app, tmp_path, monkeypatch):
+    from PySide6.QtCore import QObject
+    from gamesub_overlay import demo, overlay
+
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    monkeypatch.setattr(hud_patch, '_system_han_font', lambda: '')
+    original, problem = hud_patch.patched_hud()
+    assert not problem
+    assert 'SourceHanSansSC-Medium.otf' in original.with_name('GameSubCaption.qml').read_text('utf-8')
+
+    monkeypatch.setattr(hud_patch, '_system_han_font', lambda: 'Microsoft YaHei UI')
+    cached, problem = hud_patch.patched_hud()
+    assert not problem and cached != original
+    for name in ('GameSubCaption.qml', 'PoliceChannelOverlay.qml', 'RadioLyricsOverlay.qml'):
+        source = cached.with_name(name).read_text('utf-8')
+        assert 'SourceHanSansSC-' not in source
+        assert 'Microsoft YaHei UI' in source
+    assert 'SourceHanSans-VF.ttf.ttc' in cached.with_name('PoliceChannelOverlay.qml').read_text('utf-8')
+    win = overlay.HudWindow()
+    win.resize(1920, 1080)
+    state = dict(demo.sample_state('npc'), displayMode=2)
+    win.set_state(state)
+    app.processEvents()
+    npc = next(c for c in win.hud.findChildren(QObject, 'gameSubCaption') if c.property('npc'))
+    assert npc.property('prefix') == '路人：'
+    assert npc.property('uiFont') == 'Microsoft YaHei UI'
+    assert npc.property('primary') == state['caption']['translation']
+    assert npc.property('secondary') == state['caption']['original']
+    assert win.patched and not win.warnings
+
+
 def test_caption_style_patch_and_colours():
     from gamesub_overlay import hud_style
     caption, problems = hud_patch.patch_caption((paths.HUD_DIR / 'GameSubCaption.qml').read_text('utf-8'))
