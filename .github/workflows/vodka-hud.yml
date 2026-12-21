@@ -1,7 +1,9 @@
 name: Vodka HUD
 on:
+  workflow_call:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
       - 'plugins/vise/**'
       - 'src/gamesub_overlay/vodka_hud.py'
@@ -35,35 +37,22 @@ jobs:
           uv run --frozen python plugins/vise/tests/publish.py build/vise/Release/hud_host.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           uv run --frozen pytest tests/test_vodka_hud.py tests/test_window_audio.py -q
-      - name: Verify the process audio DLL included in the patch
+      - name: Package the optional VISE plugin
         shell: pwsh
         run: |
-          ./scripts/build_native.ps1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($service in 'AudioEndpointBuilder', 'Audiosrv') {
-            if ((Get-Service $service).StartType -eq 'Disabled') { Set-Service $service -StartupType Manual }
-            Start-Service $service
-          }
-          uv run --frozen pytest tests/test_process_capture.py -q -rs
-      - name: Stage the optional v0.3.0 preview patch
-        shell: pwsh
-        run: |
-          if (!(Select-String -Path src/gamesub_overlay/__init__.py -Pattern "__version__ = '0.3.0'" -SimpleMatch -Quiet)) { throw 'Check the patch baseline' }
-          $dest = 'build/preview/GameSubOverlay'
-          New-Item -ItemType Directory -Force -Path "$dest/native-bin", "$dest/src/gamesub_overlay", 'build/preview/Vodka/plugins'
-          Copy-Item native-bin/gs_process_audio.dll "$dest/native-bin"
-          foreach ($file in 'app', 'capture', 'config', 'overlay', 'vodka_hud') {
-            Copy-Item "src/gamesub_overlay/$file.py" "$dest/src/gamesub_overlay"
-          }
-          foreach ($lang in 'zh-Hans', 'zh-Hant', 'es') {
-            New-Item -ItemType Directory -Force -Path "$dest/translations/$lang"
-            Copy-Item "translations/$lang/ui.csv" "$dest/translations/$lang"
-          }
-          Copy-Item build/vise/Release/GameSubHUD.asi build/preview/Vodka/plugins
-          Copy-Item plugins/vise/README.md, plugins/vise/VISE-LICENSE.txt, LICENSE build/preview/
-          Set-Content build/preview/SOURCE.txt "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+          $stage = 'build/vodka-hud'
+          New-Item -ItemType Directory -Force -Path "$stage/plugins", 'dist'
+          Copy-Item build/vise/Release/GameSubHUD.asi "$stage/plugins"
+          Copy-Item plugins/vise/README.md, plugins/vise/VISE-LICENSE.txt, LICENSE "$stage/"
+          Set-Content "$stage/SOURCE.txt" "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+          $file = 'GameSubHUD-0.1.0-vodka-win64.zip'
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$file"
+          $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content "dist/$file.sha256" "$hash  $file" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: GameSub-Vodka-HUD-preview
-          path: build/preview
+          name: GameSubHUD-vodka
+          path: |
+            dist/*.zip
+            dist/*.sha256
           if-no-files-found: error

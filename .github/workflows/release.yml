@@ -13,6 +13,9 @@ permissions:
   contents: read
 
 jobs:
+  vodka-hud:
+    uses: ./.github/workflows/vodka-hud.yml
+
   windows:
     runs-on: windows-2022
     steps:
@@ -68,7 +71,7 @@ jobs:
           PYTHONPATH: C:\does-not-exist   # the bundled runtime must ignore it
         run: |
           $py = "dist/GameSubOverlay/runtime/python.exe"
-          & $py -X utf8 -c "import numpy, scipy, numba, soundfile, pyaudiowpatch, zstandard, PySide6.QtQuick, gamesub.veyra_worker, gamesub_overlay.app; from gamesub_overlay import paths; assert paths.COMPAT_DLL.is_file() and paths.HUD_QML.is_file(); print('imports ok')"
+          & $py -X utf8 -c "import numpy, scipy, numba, soundfile, pyaudiowpatch, zstandard, PySide6.QtQuick, gamesub.veyra_worker, gamesub_overlay.app; from gamesub_overlay import paths; assert paths.COMPAT_DLL.is_file() and paths.HUD_QML.is_file() and (paths.NATIVE / 'gs_process_audio.dll').is_file(); print('imports ok')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:QT_QUICK_BACKEND = "software"
@@ -88,7 +91,7 @@ jobs:
 
   draft:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: windows
+    needs: [windows, vodka-hud]
     permissions:
       contents: write
     runs-on: windows-2022
@@ -97,6 +100,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: GameSubOverlay-win64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameSubHUD-vodka
           path: dist
       - name: Draft release
         shell: pwsh
