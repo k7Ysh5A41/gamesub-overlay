@@ -9,7 +9,7 @@ Layout of the result (paths.ROOT is the top folder, exactly as in a source check
     libs/                       bundled wheels shared with isolated police discovery processes
     src/gamesub_overlay/        this project
     upstream/                   vendored backend and HUD, unmodified
-    native-bin/                 recognition DLLs + the VC++ runtime they need
+    native-bin/                 recognition, process audio and VC++ runtime DLLs
     translations/, assets/      community translations, icon
     README.txt, LICENSE, NOTICE.md
 
@@ -112,7 +112,8 @@ def main():
     ap.add_argument('--no-zip', action='store_true')
     a = ap.parse_args()
     app_version = version()
-    for dll in ('gamesub_compat.dll', 'gs_stream_native.dll'):
+    native_dlls = ('gamesub_compat.dll', 'gs_stream_native.dll', 'gs_process_audio.dll')
+    for dll in native_dlls:
         if not (ROOT / 'native-bin' / dll).is_file():
             sys.exit(f'native-bin/{dll} is missing: run scripts/build_native.ps1 first')
 
@@ -160,7 +161,7 @@ def main():
     (dist / 'translations' / 'README.md').unlink(missing_ok=True)   # contributor guide, see GitHub
     native = dist / 'native-bin'
     native.mkdir()
-    for dll in ('gamesub_compat.dll', 'gs_stream_native.dll'):
+    for dll in native_dlls:
         shutil.copy2(ROOT / 'native-bin' / dll, native / dll)
     for dll in vc_runtime():
         shutil.copy2(dll, native / dll.name)

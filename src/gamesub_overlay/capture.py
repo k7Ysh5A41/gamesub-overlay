@@ -1,12 +1,14 @@
-"""WASAPI loopback capture (what the speakers play) and real-time WAV file replay.
+"""WASAPI device/process loopback capture and real-time WAV file replay.
 
-Both sources deliver fixed 10 ms blocks of interleaved float32 PCM at the device's
+Sources deliver fixed 10 ms blocks of interleaved float32 PCM at the source's
 own rate and channel count, stamped with the playout time on the QueryPerformanceCounter
 clock in microseconds -- the clock the upstream worker uses (time.perf_counter_ns).
 """
 
+import ctypes
 from dataclasses import dataclass
 import queue
+import sys
 import threading
 import time
 
@@ -78,7 +80,88 @@ class _Source:
         self.stop_recording()
 
 
-class LoopbackSource(_Source):
+class _LiveSource(_Source):
+    def _set_format(self, rate, channels):
+        self.rate, self.channels = rate, channels
+        self._frames = rate // 100
+        self._pending = np.empty((0, channels), np.float32)
+        self._pending_start_us = 0
+
+    def _append(self, chunk, start_us, discontinuity=False):
+        if discontinuity or not len(self._pending):
+            self._pending_start_us = start_us
+            self._pending = chunk
+        else:
+            self._pending = np.concatenate([self._pending, chunk])
+        while len(self._pending) >= self._frames:
+            head, self._pending = self._pending[:self._frames], self._pending[self._frames:]
+            self._emit(Block(head, self.rate, self._pending_start_us))
+            self._pending_start_us += self._frames * 1_000_000 // self.rate
+
+
+def process_audio_supported() -> bool:
+    return sys.platform == 'win32' and sys.getwindowsversion().build >= 20348
+
+
+class ProcessSource(_LiveSource):
+    """Capture just the target window's process tree, independently of output devices."""
+
+    def __init__(self, pid: int, name: str):
+        super().__init__()
+        from .paths import NATIVE
+        import _overlapped
+        self.pid = pid
+        self.name = f'{name} (PID {pid})'
+        self.error = ''
+        self._set_format(48000, 2)
+        capture = ctypes.CDLL(str(NATIVE / 'gs_process_audio.dll')).capture_process
+        push = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int)
+        capture.argtypes = (ctypes.c_uint32, ctypes.c_void_p, push)
+        capture.restype = ctypes.c_int32
+        self._lock = threading.Lock()
+        self._stop = _overlapped.CreateEvent(None, True, False, None)
+        self._thread = threading.Thread(target=self._run, args=(capture, push(self._packet)),
+                                        name='process-loopback', daemon=True)
+        self._thread.start()
+
+    def _packet(self, data, frames, playout_us, discontinuity):
+        try:
+            if data:
+                # WASAPI releases the packet as soon as this callback returns.
+                raw = (ctypes.c_int16 * (frames * 2)).from_address(data)
+                chunk = np.ctypeslib.as_array(raw).reshape(-1, 2).astype(np.float32)
+                chunk *= 1 / 32768
+            else:
+                chunk = np.zeros((frames, 2), np.float32)
+            self._append(chunk, playout_us or clock_us() - frames * 1_000_000 // self.rate, discontinuity)
+            return 1
+        except Exception as exc:
+            self.error = str(exc)
+            return 0
+
+    def _run(self, capture, push):
+        import _winapi
+        try:
+            hr = capture(self.pid, self._stop, push)
+            if hr < 0 and not self.error:
+                self.error = f'HRESULT 0x{hr & 0xffffffff:08X}'
+        except Exception as exc:
+            self.error = str(exc)
+        finally:
+            with self._lock:
+                _winapi.CloseHandle(self._stop)
+                self._stop = None
+
+    def close(self):
+        import _overlapped
+        with self._lock:
+            if self._stop is not None:
+                _overlapped.SetEvent(self._stop)
+        self._thread.join(timeout=2)
+        super().close()
+
+
+class LoopbackSource(_LiveSource):
     def __init__(self, device: int | None = None):
         super().__init__()
         import pyaudiowpatch as pyaudio
@@ -91,23 +174,13 @@ class LoopbackSource(_Source):
             raise
         self.name = info['name']
         self.index = int(info['index'])
-        self.rate = int(info['defaultSampleRate'])
-        self.channels = int(info['maxInputChannels'])
-        self._frames = self.rate // 100
-        self._pending = np.zeros((0, self.channels), np.float32)
-        self._pending_start_us = 0
+        self._set_format(int(info['defaultSampleRate']), int(info['maxInputChannels']))
 
         def callback(data, frames, time_info, status):
             now = clock_us()
             chunk = np.frombuffer(data, dtype='<f4').reshape(-1, self.channels)
             start_us = now - len(chunk) * 1_000_000 // self.rate
-            if not len(self._pending):
-                self._pending_start_us = start_us
-            self._pending = np.concatenate([self._pending, chunk]) if len(self._pending) else chunk.copy()
-            while len(self._pending) >= self._frames:
-                head, self._pending = self._pending[:self._frames], self._pending[self._frames:]
-                self._emit(Block(np.ascontiguousarray(head), self.rate, self._pending_start_us))
-                self._pending_start_us += self._frames * 1_000_000 // self.rate
+            self._append(chunk.copy(), start_us)
             return (None, pyaudio.paContinue)
 
         self._stream = self._pa.open(format=pyaudio.paFloat32, channels=self.channels, rate=self.rate,

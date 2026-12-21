@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(gamesub_overlay LANGUAGES CXX)
+include(CTest)
+add_subdirectory(../upstream/gamesub/native recognition)
+
+if(WIN32)
+    add_library(gs_process_audio SHARED process_audio.cpp)
+    target_compile_features(gs_process_audio PRIVATE cxx_std_17)
+    target_link_libraries(gs_process_audio PRIVATE mmdevapi ole32)
+    install(TARGETS gs_process_audio RUNTIME DESTINATION .)
+endif()
