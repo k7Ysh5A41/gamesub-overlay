@@ -81,6 +81,15 @@ jobs:
           & $py -X utf8 -c "import sys, pathlib; sys.path.insert(0, 'tests'); import test_e2e_worker as t; t.test_replay_produces_captions(pathlib.Path(sys.argv[1])); print('portable e2e ok')" $tmp
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Package the single-file font fix for existing 0.3.1 installations
+        if: github.ref == 'refs/tags/v0.3.2'
+        shell: bash
+        run: |
+          patch=GameSubOverlay-0.3.1-zh-font-fix.zip
+          git -c core.autocrlf=false archive --format=zip -o "dist/$patch" HEAD src/gamesub_overlay/hud_patch.py
+          cd dist
+          sha256sum "$patch" > "$patch.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: GameSubOverlay-win64

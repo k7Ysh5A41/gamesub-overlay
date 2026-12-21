@@ -5,8 +5,8 @@ GameSubHUD.asi 通过 VISE 的 HUD 回调，在游戏的 DX12 画面中绘制透
 
 ## 安装
 
-1. 关闭 Vodka 和 GameSub。先安装 [GameSub Overlay v0.3.1](https://github.com/k7Ysh5A41/gamesub-overlay/releases/tag/v0.3.1)
-   的 Windows x64 完整便携版。已有数据库和个人设置可以沿用。
+1. 关闭 Vodka 和 GameSub。先安装 [GameSub Overlay 最新正式版](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest)
+   的 Windows x64 完整便携版（v0.3.1 起支持游戏内字幕）。已有数据库和个人设置可以沿用。
 2. 在 Vodka 上安装 [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5) 的
    **VISE-Runner-Bundle-0.9.5-windows-x64.zip**，按 VISE 说明使用安装程序并选择 vodka.exe 的目录。
    已安装兼容版本可跳过。需要 ABI 1.10 的 DX12 画布。若已有其他加载器，请先核对 VISE 的兼容说明。

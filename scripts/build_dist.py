@@ -167,7 +167,7 @@ def main():
         shutil.copy2(dll, native / dll.name)
     shutil.copy2(build_launcher(app_version), dist / 'GameSubOverlay.exe')
     readme = (ROOT / 'packaging' / 'README.txt').read_text('utf-8').replace('{version}', app_version)
-    (dist / 'README.txt').write_text(readme.replace('\n', '\r\n'), 'utf-8-sig')
+    (dist / 'README.txt').write_text(readme, 'utf-8-sig', newline='\r\n')
 
     # 4. Precompile so the first start is quick even from a read-only folder
     run(runtime / 'python.exe', '-m', 'compileall', '-q', '-j', '0', '-x', r'[\\/]tests?[\\/]',

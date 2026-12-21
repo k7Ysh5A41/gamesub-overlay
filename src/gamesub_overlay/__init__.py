@@ -1,2 +1,2 @@
 """GameSub Overlay: standalone audio-fingerprint subtitle overlay (work in progress)."""
-__version__ = '0.3.1'
+__version__ = '0.3.2'
