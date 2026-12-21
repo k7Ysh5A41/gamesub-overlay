@@ -42,6 +42,10 @@ Subtitle timing: {offset} ms,字幕時差：{offset} ms
 Reset,歸零
 Overlay position,疊加位置
 Keep inside the 16:9 picture,限制在 16:9 畫面內
+Draw inside Vodka with VISE,透過 VISE 在 Vodka 內繪製字幕
+VISE: drawing in the game,VISE：遊戲內繪製中
+VISE: waiting for a HUD frame,VISE：已連線，等待字幕畫面
+"VISE: no plugin, using the desktop overlay",VISE：未連線至外掛程式，使用桌面疊加視窗
 Open the recordings folder,開啟錄音資料夾
 Open the settings folder,開啟設定資料夾
 Restart recognition,重新啟動辨識

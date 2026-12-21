@@ -1,0 +1,61 @@
+name: Vodka HUD
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plugins/vise/**'
+      - 'src/gamesub_overlay/vodka_hud.py'
+      - '.github/workflows/vodka-hud.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the VISE plugin with the public 0.9.5 SDK
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Developer-SDK-0.9.5-windows-x64.zip'
+          Invoke-WebRequest $url -OutFile sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne '0674fa531d03b715aa6a40cbfb113e13b130512e11880f3351b76a97e9bae6f8') { throw 'VISE SDK digest mismatch' }
+          Expand-Archive sdk.zip build/sdk
+          $include = (Get-ChildItem build/sdk -Recurse -Filter vise.h).DirectoryName
+          cmake -S plugins/vise -B build/vise -A x64 "-DVISE_INCLUDE_DIR=$include" -DGAMESUB_HUD_TEST=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/vise --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir build/vise -C Release --output-on-failure
+      - name: Verify QML frames and desktop fallback across processes
+        shell: pwsh
+        run: |
+          uv run --frozen python plugins/vise/tests/publish.py build/vise/Release/hud_host.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run --frozen pytest tests/test_vodka_hud.py tests/test_window_audio.py -q
+      - name: Stage the optional v0.3.0 preview patch
+        shell: pwsh
+        run: |
+          if (!(Select-String src/gamesub_overlay/__init__.py -SimpleMatch "__version__ = '0.3.0'")) { throw 'Check the patch baseline' }
+          ./scripts/build_native.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dest = 'build/preview/GameSubOverlay'
+          New-Item -ItemType Directory -Force -Path "$dest/native-bin", "$dest/src/gamesub_overlay", 'build/preview/Vodka/plugins'
+          Copy-Item native-bin/gs_process_audio.dll "$dest/native-bin"
+          foreach ($file in 'app', 'capture', 'config', 'overlay', 'vodka_hud') {
+            Copy-Item "src/gamesub_overlay/$file.py" "$dest/src/gamesub_overlay"
+          }
+          foreach ($lang in 'zh-Hans', 'zh-Hant', 'es') {
+            New-Item -ItemType Directory -Force -Path "$dest/translations/$lang"
+            Copy-Item "translations/$lang/ui.csv" "$dest/translations/$lang"
+          }
+          Copy-Item build/vise/Release/GameSubHUD.asi build/preview/Vodka/plugins
+          Copy-Item plugins/vise/README.md, plugins/vise/VISE-LICENSE.txt, LICENSE build/preview/
+          Set-Content build/preview/SOURCE.txt "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameSub-Vodka-HUD-preview
+          path: build/preview
+          if-no-files-found: error

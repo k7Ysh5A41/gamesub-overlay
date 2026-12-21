@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtQuick import QQuickView
 
 from . import paths
+from .vodka_hud import VodkaHud
 
 user32 = ctypes.windll.user32 if sys.platform == 'win32' else None
 HWND_TOPMOST = -1
@@ -34,6 +35,7 @@ class HudWindow(QQuickView):
         self.patch_problem = ''
         self.style = style
         self.revision = revision
+        self.vodka_hud = VodkaHud(self)
         self.load(translator)
 
     def load(self, translator=None):

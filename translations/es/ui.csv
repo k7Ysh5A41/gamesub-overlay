@@ -42,6 +42,10 @@ Subtitle timing: {offset} ms,Sincronía de subtítulos: {offset} ms
 Reset,Restablecer
 Overlay position,Posición de la superposición
 Keep inside the 16:9 picture,Mantener dentro de la imagen 16:9
+Draw inside Vodka with VISE,Dibujar en Vodka con VISE
+VISE: drawing in the game,VISE: dibujando dentro del juego
+VISE: waiting for a HUD frame,VISE: esperando la imagen del HUD
+"VISE: no plugin, using the desktop overlay","VISE: sin conexión al complemento, se usa la superposición del escritorio"
 Open the recordings folder,Abrir la carpeta de grabaciones
 Open the settings folder,Abrir la carpeta de configuración
 Restart recognition,Reiniciar el reconocimiento

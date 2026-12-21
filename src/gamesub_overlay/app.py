@@ -85,6 +85,7 @@ class OverlayApp:
         self._last_police_push = 0
         self._target_hwnd = None
         self._target_pid = 0
+        self._is_vodka = False
         self._window_audio_pid = None  # None = inactive, 0 = waiting for a window, >0 = selected PID
         self._demo_index = 0
         # first-run hints: shown at most once per session
@@ -463,6 +464,8 @@ class OverlayApp:
 
     def quit(self):
         self.timer.stop()
+        self.geometry_timer.stop()
+        self.window.vodka_hud.follow(0)
         self.translator.save_unknown(self._untranslated_file())
         if self._prepare_job:
             self._prepare_job.cancel()   # resumes from the verified files next time
@@ -554,6 +557,7 @@ class OverlayApp:
                     or overlay.is_minimized(hwnd)):
                 hwnd = self._target_hwnd = overlay.find_window(patterns)
                 self._target_pid = overlay.window_pid(hwnd)
+                self._is_vodka = bool(self._target_pid and overlay.process_name(self._target_pid).lower() == 'vodka.exe')
             if hwnd:
                 if self._window_seen_at is None:
                     self._window_seen_at = time.monotonic()
@@ -570,6 +574,8 @@ class OverlayApp:
             # executable are running. Drop all old audio, worker events and HUD state.
             self.stop()
             self._open_source()
+        publish = s.vodka_hud and self._is_vodka and rect is not None and not hidden
+        self.window.vodka_hud.follow(self._target_pid if publish else 0, s.fit_16x9)
         if hidden:
             if self.window.isVisible():
                 self.window.hide()
@@ -909,6 +915,17 @@ class OverlayApp:
         place.addSeparator()
         self._check(place, tr('Keep inside the 16:9 picture'), s.fit_16x9,
                     lambda on: (setattr(s, 'fit_16x9', on), self.save(), self._update_geometry()))
+        self._check(place, tr('Draw inside Vodka with VISE'), s.vodka_hud,
+                    lambda on: (setattr(s, 'vodka_hud', on), self.save(), self._update_geometry()))
+        if self._is_vodka and s.vodka_hud:
+            hud = self.window.vodka_hud
+            if hud.active:
+                message = tr('VISE: drawing in the game')
+            elif hud.channel:
+                message = tr('VISE: waiting for a HUD frame')
+            else:
+                message = tr('VISE: no plugin, using the desktop overlay')
+            place.addAction(message).setEnabled(False)
         screens = QGuiApplication.screens()
         if len(screens) > 1:
             mon = place.addMenu(tr('Monitor'))
@@ -974,6 +991,7 @@ class OverlayApp:
             self.settings.follow_window_audio = name != MONITOR
         self._target_hwnd = None
         self._target_pid = 0
+        self._is_vodka = False
         self._window_seen_at = None
         self.save()
         changed = previous != self._use_window_audio
