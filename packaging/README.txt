@@ -14,13 +14,11 @@ GameSub Overlay {version}
    如果已有四库，直接点击“选择文件夹…”并选择数据库目录。
 4. 游戏请用“窗口化”或“无边框窗口”。独占全屏时叠加层会被游戏盖住。
 5. 右键托盘图标可以开关识别库、调整字幕位置和大小、选择语言和音频设备。
-
 6. 在托盘中打开 HUD 布局编辑器，在浏览器中保存 hud-layout.json，再通过“使用自定义布局文件…”导入。
 7. 在“更新”菜单中单独检查字幕、识别指纹和 HUD。若没有匹配的指纹补丁，可使用完整数据库。
 
 常见问题
-- Windows 提示“已保护你的电脑”：点“更多信息”→“仍要运行”（程序还没有数字签名）。
-- 杀毒软件拦截：GameSubOverlay.exe 只是启动 runtime\pythonw.exe，可以把整个文件夹加入信任。
+- 程序尚未进行代码签名。请从本仓库发行页下载，并用同名 .sha256 文件核对压缩包。
 - 设置保存在 %APPDATA%\GameSubOverlay；删除程序文件夹即可卸载。
 
 [English] Audio-fingerprint subtitle overlay for GTA VI: it listens to the game and shows subtitles
@@ -37,12 +35,11 @@ How to use
    If already installed, use "Choose folder…" to select the existing database.
 4. Run the game in windowed or borderless mode; exclusive fullscreen covers the overlay.
 5. Right-click the tray icon for libraries, subtitle position and size, languages and the audio device.
-
 6. Open the HUD layout editor in the tray menu. Save hud-layout.json, then select "Use a custom layout file…".
 7. Check subtitles, fingerprints and HUD separately in Updates. Fingerprint patches require a matching database.
 
 Notes
-- "Windows protected your PC": click "More info" -> "Run anyway" (the program is not code-signed yet).
+- The app is unsigned. Download it from our GitHub releases and verify the ZIP against its .sha256 file.
 - Settings are stored in %APPDATA%\GameSubOverlay. To uninstall, delete this folder.
 
 Source code, issues and translations: https://github.com/k7Ysh5A41/gamesub-overlay

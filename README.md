@@ -5,7 +5,7 @@
 **Understand every line the game throws at you.** Real-time subtitles for GTA VI on PC:
 radio and podcasts, songs, pedestrians and the police radio.
 
-[![Release](https://img.shields.io/github/v/release/k7Ysh5A41/gamesub-overlay?include_prereleases&label=download)](https://github.com/k7Ysh5A41/gamesub-overlay/releases)
+[![Release](https://img.shields.io/github/v/release/k7Ysh5A41/gamesub-overlay?label=download)](https://github.com/k7Ysh5A41/gamesub-overlay/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 [![Translations](https://github.com/k7Ysh5A41/gamesub-overlay/actions/workflows/translations.yml/badge.svg)](https://github.com/k7Ysh5A41/gamesub-overlay/actions/workflows/translations.yml)
@@ -79,7 +79,7 @@ mouse clicks pass through, like external subtitles for a film.
 ### 1. Download the app
 
 Get `GameSubOverlay-<version>-win64.zip` from
-**[Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases)** and extract it anywhere,
+**[Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest)** and extract it anywhere,
 for example `D:\GameSubOverlay`. Avoid `Program Files`.
 
 ### 2. Prepare the database
@@ -212,7 +212,7 @@ The LocalizationPlus author distributes the database separately from the source 
 它“听”电脑正在播放的游戏声音，用音纹识别认出是哪一段录音，再把字幕和警情卡叠加在游戏画面上，
 不修改游戏、不注入进程、不读取内存。
 
-- **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases) 下载便携版，解压并运行 `GameSubOverlay.exe`。
+- **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest) 下载便携版，解压并运行 `GameSubOverlay.exe`。
 - 首次运行可选择“下载并校验数据库”，预留 12 GB 空间。已有四库可直接选择原来的数据库目录。
 - 如需新版警频和剧情歌词，选“完整数据库与剧情歌词…”，预留 14 GiB。程序下载 Veyra 2.2.5.9 三个分卷（约 4.67 GiB），只提取数据到新目录，保留原库。无需安装播放器。
 - 在托盘的“字幕设置与预览”里调整颜色、字号和位置。需要分别移动各模块时，打开 HUD 布局编辑器，在浏览器中保存 `hud-layout.json`，再通过“使用自定义布局文件…”导入。
