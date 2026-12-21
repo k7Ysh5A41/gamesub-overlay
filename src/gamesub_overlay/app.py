@@ -14,8 +14,8 @@ from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServi
 from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QProgressDialog, QSystemTrayIcon
 
 from . import __version__, demo, i18n, overlay, paths
-from .capture import (FileSource, LoopbackSource, ProcessSource, SOUND_THRESHOLD, list_loopback_devices,
-                      probe_devices, process_audio_supported)
+from .capture import (FileSource, LoopbackSource, ProcessSource, PROCESS_AUDIO_MIN_BUILD, SOUND_THRESHOLD,
+                      list_loopback_devices, probe_devices, process_audio_supported)
 from .config import LIBRARIES, MONITOR, Settings, any_library_enabled, settings_dir
 from .hudstate import HudState, load_custom_layout
 from .i18n import tr
@@ -940,7 +940,8 @@ class OverlayApp:
                 devices = []
             choices = []
             if not process_audio_supported():
-                dev.addAction(tr('Window audio requires Windows build 20348 or later')).setEnabled(False)
+                dev.addAction(tr('Window audio requires Windows build {build} or later',
+                                 build=PROCESS_AUDIO_MIN_BUILD)).setEnabled(False)
             elif s.target_process == MONITOR:
                 dev.addAction(tr('Choose a window under Overlay position to capture its audio')).setEnabled(False)
             else:

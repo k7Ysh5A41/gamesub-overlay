@@ -99,8 +99,20 @@ class _LiveSource(_Source):
             self._pending_start_us += self._frames * 1_000_000 // self.rate
 
 
+PROCESS_AUDIO_MIN_BUILD = 19041  # Windows 10 version 2004
+
+
 def process_audio_supported() -> bool:
-    return sys.platform == 'win32' and sys.getwindowsversion().build >= 20348
+    """Offer process loopback from the same build as OBS win-wasapi.
+
+    The activation API is documented for 20348+, but also works on earlier
+    Windows 10 builds. WASAPI activation decides whether capture can start.
+    """
+    if sys.platform != 'win32':
+        return False
+    version = sys.getwindowsversion()
+    # Compatibility mode can report an older build than the installed kernel.
+    return max(version.build, version.platform_version[2]) >= PROCESS_AUDIO_MIN_BUILD
 
 
 class ProcessSource(_LiveSource):

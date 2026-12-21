@@ -93,7 +93,7 @@ Audio source,Fuente de audio
 Follow overlay window (process and children),Seguir la ventana de la superposición (proceso y procesos secundarios)
 Waiting for the overlay window to capture its audio…,Esperando la ventana de destino para capturar su audio…
 Cannot capture window audio ({error}). Check Audio source.,No se puede capturar el audio de la ventana ({error}). Comprueba «Fuente de audio».
-Window audio requires Windows build 20348 or later,El audio por ventana requiere Windows compilación 20348 o posterior
+Window audio requires Windows build {build} or later,El audio por ventana requiere Windows compilación {build} o posterior
 Choose a window under Overlay position to capture its audio,Elige una ventana en «Posición de la superposición» para capturar su audio
 Download version {version}…,Descargar la versión {version}…
 Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.,"¿Descargar Veyra 2.2.5.9 (4,67 GiB) y conservar solo la base de datos? Funciona con ambas GPU. Deja 14 GiB libres. Se conservará la carpeta actual."

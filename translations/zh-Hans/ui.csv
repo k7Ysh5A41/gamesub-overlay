@@ -93,7 +93,7 @@ Audio source,音频来源
 Follow overlay window (process and children),跟随叠加窗口（仅该进程及其子进程）
 Waiting for the overlay window to capture its audio…,等待叠加目标窗口出现后采集声音…
 Cannot capture window audio ({error}). Check Audio source.,无法采集窗口声音（{error}），请检查“音频来源”。
-Window audio requires Windows build 20348 or later,窗口音频需要 Windows 内部版本 20348 或更高版本
+Window audio requires Windows build {build} or later,窗口音频需要 Windows 内部版本 {build} 或更高版本
 Choose a window under Overlay position to capture its audio,要采集窗口声音，请先在“叠加位置”选择窗口
 Download version {version}…,下载 {version} 版…
 Download Veyra 2.2.5.9 (4.67 GiB) and keep only the database? Both GPU types can use this data. Allow 14 GiB free. Your existing folder will be kept.,下载 Veyra 2.2.5.9（4.67 GiB）并仅提取数据库？数据通用于两种显卡。请预留 14 GiB 空间，原目录会保留。

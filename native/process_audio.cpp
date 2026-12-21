@@ -1,4 +1,4 @@
-// WASAPI process loopback (Windows build 20348+). All audio objects live on
+// WASAPI process loopback. All audio objects live on
 // the calling capture thread. The UI can cancel even during async activation.
 #include <windows.h>
 #include <audioclient.h>

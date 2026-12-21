@@ -35,12 +35,20 @@ jobs:
           uv run --frozen python plugins/vise/tests/publish.py build/vise/Release/hud_host.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           uv run --frozen pytest tests/test_vodka_hud.py tests/test_window_audio.py -q
+      - name: Verify the process audio DLL included in the patch
+        shell: pwsh
+        run: |
+          ./scripts/build_native.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($service in 'AudioEndpointBuilder', 'Audiosrv') {
+            if ((Get-Service $service).StartType -eq 'Disabled') { Set-Service $service -StartupType Manual }
+            Start-Service $service
+          }
+          uv run --frozen pytest tests/test_process_capture.py -q -rs
       - name: Stage the optional v0.3.0 preview patch
         shell: pwsh
         run: |
           if (!(Select-String -Path src/gamesub_overlay/__init__.py -Pattern "__version__ = '0.3.0'" -SimpleMatch -Quiet)) { throw 'Check the patch baseline' }
-          ./scripts/build_native.ps1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $dest = 'build/preview/GameSubOverlay'
           New-Item -ItemType Directory -Force -Path "$dest/native-bin", "$dest/src/gamesub_overlay", 'build/preview/Vodka/plugins'
           Copy-Item native-bin/gs_process_audio.dll "$dest/native-bin"

@@ -1,10 +1,32 @@
 import os
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from gamesub_overlay import capture
 from gamesub_overlay.capture import ProcessSource, process_audio_supported
+
+
+@pytest.mark.parametrize('build, kernel_build, supported', [
+    (18363, 18363, False),
+    (19040, 19040, False),
+    (19041, 19041, True),
+    (19045, 19041, True),
+    (9200, 19041, True),  # compatibility mode
+    (20348, 20348, True),
+    (22631, 22621, True),
+])
+def test_window_audio_build_gate(monkeypatch, build, kernel_build, supported):
+    version = SimpleNamespace(build=build, platform_version=(10, 0, kernel_build))
+    monkeypatch.setattr(capture, 'sys', SimpleNamespace(platform='win32', getwindowsversion=lambda: version))
+    assert process_audio_supported() is supported
+
+
+def test_window_audio_not_offered_outside_windows(monkeypatch):
+    monkeypatch.setattr(capture, 'sys', SimpleNamespace(platform='linux'))
+    assert not process_audio_supported()
 
 
 def test_process_packets_are_copied_split_and_timestamped():
@@ -26,7 +48,7 @@ def test_process_packets_are_copied_split_and_timestamped():
     assert src.blocks.empty()
 
 
-@pytest.mark.skipif(not process_audio_supported(), reason='Requires Windows build 20348+')
+@pytest.mark.skipif(not process_audio_supported(), reason='Requires Windows 10 version 2004 or later')
 def test_native_capture_can_stop_while_silent():
     src = ProcessSource(os.getpid(), 'pytest')
     try:
