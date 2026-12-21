@@ -118,12 +118,19 @@ class HudWindow(QQuickView):
 
 
 # -- target window tracking (Win32) --------------------------------------------------
+def window_pid(hwnd) -> int:
+    pid = wintypes.DWORD()
+    if hwnd and user32 is not None:
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
 if user32 is not None:
     kernel32 = ctypes.windll.kernel32
     WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
-    def _process_name(pid: int) -> str:
+    def process_name(pid: int) -> str:
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             return ''
@@ -149,11 +156,10 @@ if user32 is not None:
                 return True
             title = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, title, length + 1)
-            pid = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if pid.value == own_pid:  # never follow our own overlay
+            pid = window_pid(hwnd)
+            if not pid or pid == own_pid:  # never follow our own overlay
                 return True
-            result.append((hwnd, _process_name(pid.value), title.value))
+            result.append((hwnd, process_name(pid), title.value))
             return True
 
         user32.EnumWindows(WNDENUMPROC(callback), 0)
@@ -198,6 +204,9 @@ if user32 is not None:
             return None
         return QRect(origin.x, origin.y, rect.right, rect.bottom)
 else:  # pragma: no cover
+    def process_name(pid):
+        return ''
+
     def top_level_windows():
         return []
 

@@ -39,6 +39,7 @@ class Settings:
     offset_ms: int = 0           # positive shows captions earlier
     # Audio input: None = default output device loopback; otherwise PyAudioWPatch device index
     device: int | None = None
+    follow_window_audio: bool | None = None  # auto unless a device was explicitly selected
     record_dir: str = ''         # where "record while testing" writes WAV files
     # Overlay placement
     # Overlay target: '' = auto (follow a window matching game_processes, else the monitor),

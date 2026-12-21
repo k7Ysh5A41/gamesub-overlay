@@ -112,6 +112,7 @@ Changes take effect on confirmation.
 
 - Run the game in **windowed** or **borderless** mode. Exclusive fullscreen covers the overlay.
 - The app lives in the tray (blue **Aa** icon); right-click for the menu. Pedestrians and police radio are switched on under **Recognition libraries**.
+- On Windows build 20348 or later, selecting a window under **Overlay position** also selects its process and child processes for audio. Automatic mode waits for a matching game window. If it closes, capture pauses until the window returns. **Audio source** lets you select a playback device instead. **Whole monitor** and older Windows versions use device audio.
 - Subtitles a bit early or late? Adjust **Subtitle timing**.
 
 <details>
@@ -215,6 +216,7 @@ The LocalizationPlus author distributes the database separately from the source 
 - **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest) 下载便携版，解压并运行 `GameSubOverlay.exe`。
 - 首次运行可选择“下载并校验数据库”，预留 12 GB 空间。已有四库可直接选择原来的数据库目录。
 - 如需新版警频和剧情歌词，选“完整数据库与剧情歌词…”，预留 14 GiB。程序下载 Veyra 2.2.5.9 三个分卷（约 4.67 GiB），只提取数据到新目录，保留原库。无需安装播放器。
+- Windows 内部版本 20348 及以上，在托盘“叠加位置”指定游戏窗口后，自动采集该窗口所属进程及子进程的声音。自动跟随时会等待匹配的游戏窗口，窗口关闭后暂停，重新出现时恢复。可在“音频来源”改选播放设备。“整个显示器”和旧系统使用设备混音。
 - 在托盘的“字幕设置与预览”里调整颜色、字号和位置。需要分别移动各模块时，打开 HUD 布局编辑器，在浏览器中保存 `hud-layout.json`，再通过“使用自定义布局文件…”导入。
 - 在“更新”中分别检查当前语言的字幕、识别指纹和 HUD。没有匹配的指纹补丁时，可改用完整库。
 - 界面支持简体中文、繁體中文、English、Español，字幕语言可单独选择。

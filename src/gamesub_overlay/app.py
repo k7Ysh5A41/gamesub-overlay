@@ -14,7 +14,8 @@ from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServi
 from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMenu, QMessageBox, QProgressDialog, QSystemTrayIcon
 
 from . import __version__, demo, i18n, overlay, paths
-from .capture import FileSource, LoopbackSource, SOUND_THRESHOLD, list_loopback_devices, probe_devices
+from .capture import (FileSource, LoopbackSource, ProcessSource, SOUND_THRESHOLD, list_loopback_devices,
+                      probe_devices, process_audio_supported)
 from .config import LIBRARIES, MONITOR, Settings, any_library_enabled, settings_dir
 from .hudstate import HudState, load_custom_layout
 from .i18n import tr
@@ -83,6 +84,8 @@ class OverlayApp:
         self._pushed_revision = -1
         self._last_police_push = 0
         self._target_hwnd = None
+        self._target_pid = 0
+        self._window_audio_pid = None  # None = inactive, 0 = waiting for a window, >0 = selected PID
         self._demo_index = 0
         # first-run hints: shown at most once per session
         self._started_at = time.monotonic()
@@ -380,19 +383,46 @@ class OverlayApp:
         if not any_library_enabled(self.settings):
             self._set_status(tr('All recognition libraries are turned off'))
             return
+        self._open_source()
+
+    @property
+    def _use_window_audio(self):
+        s = self.settings
+        if self.demo_mode or self.replay or s.target_process == MONITOR or not process_audio_supported():
+            return False
+        return s.device is None if s.follow_window_audio is None else s.follow_window_audio
+
+    def _open_source(self):
         try:
             if self.replay:
                 self.source = FileSource(self.replay, self.replay_start, self.loop)
+            elif self._use_window_audio:
+                self._window_audio_pid = self._target_pid
+                if not self._target_pid:
+                    self._set_status(tr('Waiting for the overlay window to capture its audio…'))
+                    return
+                name = overlay.process_name(self._target_pid) or self.settings.target_process or 'Game'
+                self.source = ProcessSource(self._target_pid, name)
             else:
                 self.source = LoopbackSource(self.settings.device)
         except Exception as exc:  # device missing, unsupported format...
+            if self._window_audio_pid:
+                self._window_audio_error(str(exc))
+                return
             log.exception('could not open the audio device %r', self.settings.device)
             self._set_status(tr('Could not open the audio device: {error}', error=exc))
             self._notify(self.status, self._popup_menu, warning=True)
             return
-        log.info('listening to %s (%s)', self.source.name,
-                 'replay' if self.replay else 'follows the default' if self.settings.device is None else 'chosen')
+        log.info('listening to %s (%s)', self.source.name, type(self.source).__name__)
         self._start_worker()
+
+    def _window_audio_error(self, error):
+        pid = self._window_audio_pid
+        self.stop()
+        self._window_audio_pid = pid  # retry on a new target or manual restart, never open system audio
+        log.error('window audio failed for PID %s: %s', pid, error)
+        self._set_status(tr('Cannot capture window audio ({error}). Check Audio source.', error=error))
+        self._notify(self.status, self._popup_menu, warning=True)
 
     def _start_worker(self, credit_retries=0):
         lang = self.subtitle_language
@@ -417,6 +447,7 @@ class OverlayApp:
         self._pushed_revision = -1
 
     def stop(self):
+        self._window_audio_pid = None
         self._credit_retry = None
         self._stop_worker()
         if self.source:
@@ -441,6 +472,9 @@ class OverlayApp:
 
     # -- periodic work ---------------------------------------------------------------
     def _tick(self):
+        if isinstance(self.source, ProcessSource) and self.source.error:
+            self._window_audio_error(self.source.error)
+            return
         if getattr(self.source, 'default_changed', False):
             log.info('default output device changed (was %s), reopening', self.source.name)
             self.restart()
@@ -514,8 +548,11 @@ class OverlayApp:
         if s.target_process != MONITOR:
             patterns = [s.target_process] if s.target_process else s.game_processes
             hwnd = self._target_hwnd
-            if hwnd is None or not overlay.user32 or not overlay.user32.IsWindow(hwnd) or overlay.is_minimized(hwnd):
+            # A recycled HWND must not redirect capture to an unrelated process.
+            if (not hwnd or not self._target_pid or overlay.window_pid(hwnd) != self._target_pid
+                    or overlay.is_minimized(hwnd)):
                 hwnd = self._target_hwnd = overlay.find_window(patterns)
+                self._target_pid = overlay.window_pid(hwnd)
             if hwnd:
                 if self._window_seen_at is None:
                     self._window_seen_at = time.monotonic()
@@ -527,6 +564,11 @@ class OverlayApp:
                         rect = overlay.physical_to_logical(phys)
             else:
                 self._window_seen_at = None
+        if self._window_audio_pid is not None and self._window_audio_pid != self._target_pid:
+            # Match the exact window used for placement, even when several copies of an
+            # executable are running. Drop all old audio, worker events and HUD state.
+            self.stop()
+            self._open_source()
         if hidden:
             if self.window.isVisible():
                 self.window.hide()
@@ -555,10 +597,12 @@ class OverlayApp:
         now = time.monotonic()
         # 1. No game window: once a subtitle was recognised, or a minute after starting.
         if (not self._window_hint_done and self.settings.target_process != MONITOR and not self._target_hwnd
-                and self.worker is not None and (self._got_result or now - self._started_at > WINDOW_HINT_AFTER_S)):
+                and (self.worker is not None or self._window_audio_pid == 0)
+                and (self._got_result or now - self._started_at > WINDOW_HINT_AFTER_S)):
             self._window_hint_done = True
             name = self.settings.target_process
-            text = (tr('No window of {name} was found.', name=name) if name
+            text = (tr('Waiting for the overlay window to capture its audio…') if self._window_audio_pid == 0
+                    else tr('No window of {name} was found.', name=name) if name
                     else tr('No game window was found, so subtitles cover the whole monitor.'))
             self._notify(text + '\n' + tr('Click here to choose the window to follow.'), self._popup_menu)
         # 2. Game window present but the chosen device has been silent since recognition started.
@@ -575,14 +619,14 @@ class OverlayApp:
             current, results = self._probe_results.get_nowait()
         except queue.Empty:
             return
-        if self.source is None or self.source.heard_sound:
+        if not isinstance(self.source, LoopbackSource) or self.source.index != current or self.source.heard_sound:
             return
         loud = [r for r in results if r[2] > SOUND_THRESHOLD and r[0] != current]
         if loud:
             index, name, _ = loud[0]
             self._notify(tr('No game sound on "{current}", but "{other}" is playing sound.',
                             current=self.source.name, other=name) + '\n' + tr('Click here to switch to it.'),
-                         lambda: self.set_and_restart(device=index))
+                         lambda: self._set_audio_source(index))
         else:
             self._notify(tr('No game sound detected on "{current}". Check that the game is not muted, '
                             'or choose the device under Audio source.', current=self.source.name), self._popup_menu)
@@ -729,7 +773,9 @@ class OverlayApp:
         """Checklist at the top of the menu: recognition, game window, sound, subtitles."""
         ok, bad, wait = '✓', '✗', '…'
         w, src = self.worker, self.source
-        if self._credit_retry:
+        if self._window_audio_pid == 0:
+            lines = [f'{wait} ' + tr('Waiting for the overlay window to capture its audio…')]
+        elif self._credit_retry:
             lines = [f'{wait} ' + tr('Recognition: starting')]
         elif w is None:
             lines = [f'{bad} ' + tr('Recognition: stopped')]
@@ -743,9 +789,13 @@ class OverlayApp:
             lines.append(f'{ok} ' + tr('Window: game found'))
         else:
             lines.append(f'{bad} ' + tr('Window: no game window (covering the monitor)'))
-        if src is None:
+        if self._window_audio_pid == 0:
+            return lines
+        if self._window_audio_pid and src is None:
+            lines.append(f'{bad} ' + self.status)
+        elif src is None:
             lines.append(f'{bad} ' + tr('Sound: no audio device'))
-        elif isinstance(src, LoopbackSource):
+        elif isinstance(src, (LoopbackSource, ProcessSource)):
             lines.append((f'{ok} ' if src.heard_sound else f'{bad} ')
                          + (tr('Sound: {name}', name=src.name) if src.heard_sound
                             else tr('Sound: nothing heard from {name}', name=src.name)))
@@ -873,10 +923,17 @@ class OverlayApp:
                 devices = list_loopback_devices()
             except Exception:
                 devices = []
-            self._radio_group(dev, [(None, tr('Default output device'))] +
+            choices = []
+            if not process_audio_supported():
+                dev.addAction(tr('Window audio requires Windows build 20348 or later')).setEnabled(False)
+            elif s.target_process == MONITOR:
+                dev.addAction(tr('Choose a window under Overlay position to capture its audio')).setEnabled(False)
+            else:
+                choices.append(('window', tr('Follow overlay window (process and children)')))
+            self._radio_group(dev, choices + [(None, tr('Default output device'))] +
                               [(i, tr('{name} ({rate} Hz, {channels} ch)', name=name, rate=rate, channels=ch))
                                for i, name, rate, ch, _ in devices],
-                              s.device, lambda v: self.set_and_restart(device=v))
+                              'window' if self._use_window_audio else s.device, self._set_audio_source)
 
         m.addSeparator()
         m.addAction(tr('Database folder…'), self.choose_data_dir).setEnabled(not self._prepare_job)
@@ -913,11 +970,26 @@ class OverlayApp:
         return sorted(names, key=str.lower)
 
     def _set_target(self, name: str):
+        previous = self._use_window_audio
         self.settings.target_process = name
+        if not self.demo_mode and not self.replay and process_audio_supported():
+            self.settings.follow_window_audio = name != MONITOR
         self._target_hwnd = None
+        self._target_pid = 0
         self._window_seen_at = None
         self.save()
+        changed = previous != self._use_window_audio
+        if changed:
+            self._window_audio_pid = None  # start() below handles the mode change
         self._update_geometry()
+        if changed:
+            self.start()
+
+    def _set_audio_source(self, value):
+        if value == 'window':
+            self.set_and_restart(follow_window_audio=True)
+        else:
+            self.set_and_restart(follow_window_audio=False, device=value)
 
     @staticmethod
     def _open(path: Path):
