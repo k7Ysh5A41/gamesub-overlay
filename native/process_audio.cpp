@@ -67,6 +67,7 @@ HRESULT run(DWORD pid, HANDLE stop, Push push) {
     if (FAILED(hr)) return hr;
     hr = client->Start();
     if (FAILED(hr)) return hr;
+    if (!push(nullptr, 0, 0, 0)) return E_ABORT;  // started, even without a rendering stream
     events[1] = ready.Get();
     for (;;) {
         wait = WaitForMultipleObjects(2, events, FALSE, INFINITE);

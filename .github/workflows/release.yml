@@ -39,7 +39,14 @@ jobs:
         run: ./scripts/build_native.ps1 -Test
 
       - name: Tests
-        run: uv run pytest tests -q
+        shell: pwsh
+        run: |
+          # Server runners may ship with audio disabled. Exercise the real process endpoint.
+          foreach ($service in 'AudioEndpointBuilder', 'Audiosrv') {
+            if ((Get-Service $service).StartType -eq 'Disabled') { Set-Service $service -StartupType Manual }
+            Start-Service $service
+          }
+          uv run pytest tests -q -rs
 
       - name: Offscreen HUD and asset checks
         env:

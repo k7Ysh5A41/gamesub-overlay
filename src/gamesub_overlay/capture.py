@@ -113,6 +113,7 @@ class ProcessSource(_LiveSource):
         self.pid = pid
         self.name = f'{name} (PID {pid})'
         self.error = ''
+        self.started = threading.Event()
         self._set_format(48000, 2)
         capture = ctypes.CDLL(str(NATIVE / 'gs_process_audio.dll')).capture_process
         push = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int)
@@ -125,6 +126,9 @@ class ProcessSource(_LiveSource):
         self._thread.start()
 
     def _packet(self, data, frames, playout_us, discontinuity):
+        if not frames:
+            self.started.set()
+            return 1
         try:
             if data:
                 # WASAPI releases the packet as soon as this callback returns.

@@ -30,10 +30,13 @@ def test_process_packets_are_copied_split_and_timestamped():
 def test_native_capture_can_stop_while_silent():
     src = ProcessSource(os.getpid(), 'pytest')
     try:
-        time.sleep(.8)
+        deadline = time.monotonic() + 12
+        while not src.error and not src.started.wait(.05) and time.monotonic() < deadline:
+            pass
         if src.error in {'HRESULT 0x88890010', 'HRESULT 0x80070426', 'HRESULT 0x80070422'}:
-            pytest.skip('Windows Audio service unavailable')
+            pytest.skip(f'Windows Audio service unavailable ({src.error})')
         assert not src.error
+        assert src.started.is_set()
     finally:
         src.close()
     assert not src._thread.is_alive()
