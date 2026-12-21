@@ -426,9 +426,10 @@ class OverlayApp:
 
     def _start_worker(self, credit_retries=0):
         lang = self.subtitle_language
+        session = f'mission-{self._window_audio_pid}.json' if self._window_audio_pid else 'mission.json'
         try:
             self.worker = Worker(self.settings, self.source, lang, subtitle_pack=self.subtitle_pack,
-                                 mission_session=Path(self._mission_session.name) / 'mission.json',
+                                 mission_session=Path(self._mission_session.name) / session,
                                  credit_retries=credit_retries)
         except Exception as exc:
             self._set_status(tr('Could not start the recognition backend: {error}', error=exc))
@@ -774,8 +775,8 @@ class OverlayApp:
         ok, bad, wait = '✓', '✗', '…'
         w, src = self.worker, self.source
         if self._window_audio_pid == 0:
-            lines = [f'{wait} ' + tr('Waiting for the overlay window to capture its audio…')]
-        elif self._credit_retry:
+            return [f'{wait} ' + tr('Waiting for the overlay window to capture its audio…')]
+        if self._credit_retry:
             lines = [f'{wait} ' + tr('Recognition: starting')]
         elif w is None:
             lines = [f'{bad} ' + tr('Recognition: stopped')]
@@ -789,12 +790,9 @@ class OverlayApp:
             lines.append(f'{ok} ' + tr('Window: game found'))
         else:
             lines.append(f'{bad} ' + tr('Window: no game window (covering the monitor)'))
-        if self._window_audio_pid == 0:
-            return lines
-        if self._window_audio_pid and src is None:
-            lines.append(f'{bad} ' + self.status)
-        elif src is None:
-            lines.append(f'{bad} ' + tr('Sound: no audio device'))
+        if src is None:
+            if self._window_audio_pid is None:
+                lines.append(f'{bad} ' + tr('Sound: no audio device'))
         elif isinstance(src, (LoopbackSource, ProcessSource)):
             lines.append((f'{ok} ' if src.heard_sound else f'{bad} ')
                          + (tr('Sound: {name}', name=src.name) if src.heard_sound
@@ -811,7 +809,7 @@ class OverlayApp:
         m.clear()
         for line in self._health_lines():
             m.addAction(QAction(line, m, enabled=False))
-        if self.worker is None:              # stopped: the reason (error, no database...) as well
+        if self.worker is None and self._window_audio_pid != 0:  # stopped: include the reason as well
             for line in (self.status or APP).splitlines():
                 m.addAction(QAction(line, m, enabled=False))
         m.addSeparator()
