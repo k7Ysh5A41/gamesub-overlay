@@ -141,3 +141,34 @@ def test_preferences_preview_isolated_from_live_settings(app):
     assert dialog.values == {'size': 3}
     dialog.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_police_idle_reset_reaches_standalone_hud(monkeypatch):
+    from gamesub import veyra_worker
+    from gamesub.config import Config
+    from gamesub.multi import MultiEngine
+    from gamesub_overlay import hudstate
+    from gamesub_overlay.config import Settings
+
+    state = hudstate.HudState(Settings(libraries={'police': True}))
+    stream = veyra_worker._Stream(Config(), stack_police=True)
+    stream.epoch = 1
+    engine = MultiEngine([], priority_verify=False)
+
+    def receive(kind, **event):
+        if kind == 'police':
+            state.apply(dict(event=kind, **event))
+
+    monkeypatch.setattr(veyra_worker, '_write', receive)
+    monkeypatch.setattr(hudstate, 'clock_us', lambda: now)
+    try:
+        engine.police.apply(dict(confirmed=True, occurrence=1, updatedAt=10,
+                                 updates=dict(location=dict(place='旧地点'))))
+        for now in (10_000_000, 129_999_999):
+            stream.publish(engine, now)
+            assert state.snapshot()['policeStatus']['location']['place'] == '旧地点'
+        now = 130_000_000
+        stream.publish(engine, now)
+        assert state.snapshot()['policeStatus'] is None
+    finally:
+        engine.close()

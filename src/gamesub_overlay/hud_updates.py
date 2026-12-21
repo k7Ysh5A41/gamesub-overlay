@@ -31,6 +31,17 @@ def directory(commit):
     return settings_dir() / 'hud-versions' / commit
 
 
+def _last_hud_change(commit):
+    # The bundled worker can be ahead of the stable player while both ship
+    # exactly the same overlay. Compare HUD history, not just the release tag.
+    directory(commit)  # validate the SHA before including it in the request
+    url = API + f'commits?sha={commit}&path={PREFIX.rstrip("/")}&per_page=1'
+    changes = json.loads(_read(url, 1024**2))
+    if not changes or not re.fullmatch('[0-9a-f]{40}', changes[0]['sha']):
+        raise ValueError('Missing HUD revision')
+    return changes[0]['sha']
+
+
 def latest(current):
     release = json.loads(_read(API + 'releases/latest', 2 * 1024**2))
     tag = release['tag_name']
@@ -41,7 +52,10 @@ def latest(current):
     commit = json.loads(_read(API + 'commits/' + tag, 4 * 1024**2))['sha']
     directory(commit)
     bundled = json.loads((paths.UPSTREAM / 'UPSTREAM.json').read_text('utf-8'))['commit']
-    return None if commit == (current or bundled) else (tag, commit)
+    active = current or bundled
+    if commit == active or _last_hud_change(commit) == _last_hud_change(active):
+        return None
+    return tag, commit
 
 
 def _files(tree):

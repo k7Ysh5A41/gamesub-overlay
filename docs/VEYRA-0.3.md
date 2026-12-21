@@ -1,6 +1,14 @@
 # GameSub Overlay 0.3.0 适配记录
 
-## 同步范围
+## Beta 2 之后的同步
+
+本次[从 297171f6 更新到 e30a697d](https://github.com/liusihang/Veyra-LocalizationPlus/compare/297171f6d3b917ef0fc73f7d691077d94423e12d...e30a697dae96af9f653718d1da785b0ba8f20e1b)，包括 [2.2.6.1 的警情过期处理](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/v2.2.6.1)和[后续的卡顿恢复修复](https://github.com/liusihang/Veyra-LocalizationPlus/pull/6)。已核对 291 个上游文件。原生库和 HUD 文件没有改动。
+
+- 警情卡沿用 30 秒无新情报时收起的规则。后端按音频时间计时，连续 120 秒没有有效更新就清除整轮警情及识别历史。持续追捕时，位置、载具与移动方式、外貌与衣着的有效期分别为 120、180、300 秒。
+- 独立版在主线程检查识别进程对音频的确认。主线程卡顿的时间不计入 3 秒超时，恢复后留 250 毫秒处理积压。确认超时仅重启识别进程，依次等待 5、15、30 秒，持续正常响应 60 秒后重置重试次数。等待期间保留实时录音，文件回放暂停。其他错误仍直接报告。
+- 对照 NVIDIA 完整版 ZIP 目录，2.2.5.9 和 2.2.6.1 的 53 个数据库、清单和语言资源文件的路径、大小和 CRC 均一致。沿用原来的完整库下载，无需重新下载。单独检查 HUD 更新时会核对 HUD 目录的最后改动，避免仅因播放器版本变化而提示更新。
+
+## Beta 2 同步范围
 
 Veyra-LocalizationPlus 从 [feab65c4 更新到 297171f6](https://github.com/liusihang/Veyra-LocalizationPlus/compare/feab65c4dd46d5e2e627f53afda60c850f6b4051...297171f6d3b917ef0fc73f7d691077d94423e12d)。两者相隔 127 个提交，包含播放器自身的改动。本仓库只导入 `scripts/gamesub`、`qml/Veyra/overlay` 和许可证。290 个文件已与 GitHub 对应提交的 Git 对象逐一核对。
 
@@ -22,7 +30,7 @@ Veyra-LocalizationPlus 从 [feab65c4 更新到 297171f6](https://github.com/lius
 
 离线回放等到识别库加载完成才开始播放。实时采集仍按原方式工作。若独立警频进程在冷启动时超时，可在库菜单中启用“在识别进程内搜索警频”。启用后警频与其他识别任务共用进程。
 
-## 已验证与待验证
+## Beta 2 已验证与待验证
 
 - Linux 上使用 Python 3.12、GCC 和 Qt 软件渲染。独立应用 31 项测试通过，原生 CTest 1 项通过。
 - 上游 pytest 在项目既有排除规则下 533 项通过，1 项因未提供跨仓库测试材料跳过。另有 163 个子测试通过。云环境的 Python 静态内置 SQLite，没有可供原生库加载的扩展路径。测试进程和子进程使用临时 Linux 适配指向系统 libsqlite3，设置 `OPENBLAS_NUM_THREADS=1` 和 `OMP_NUM_THREADS=1` 并把上游 Python 目录加入 `PYTHONPATH`。此适配未进入发行包。

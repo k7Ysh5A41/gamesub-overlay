@@ -115,3 +115,23 @@ def test_traditional_drop_in_matches_audio_metadata(tmp_path):
     with sqlite3.connect(tmp_path / 'audio.sqlite') as db:
         db.execute("UPDATE meta SET value='different' WHERE key='audio_revision'")
     assert not languagepacks.libraries_with_language(tmp_path, 'zh-Hant')
+
+
+def test_player_only_release_does_not_offer_unchanged_hud(tmp_path, monkeypatch):
+    bundled, stable, last_change = 'a' * 40, 'b' * 40, 'c' * 40
+    monkeypatch.setattr(hud_updates.paths, 'UPSTREAM', tmp_path)
+    (tmp_path / 'UPSTREAM.json').write_text(json.dumps({'commit': bundled}))
+
+    def read(url, limit):
+        if url.endswith('releases/latest'):
+            return json.dumps(dict(tag_name='v2.2.6.1', prerelease=False, draft=False))
+        if url.endswith('commits/v2.2.6.1'):
+            return json.dumps(dict(sha=stable))
+        assert 'path=qml/Veyra/overlay' in url
+        return json.dumps([dict(sha=last_change if stable in url else 'c' * 40)])
+
+    monkeypatch.setattr(hud_updates, '_read', read)
+    assert hud_updates.latest('') is None
+    last_change = 'd' * 40
+    assert hud_updates.latest('') == ('v2.2.6.1', stable)
+    assert hud_updates.latest(stable) is None
