@@ -1,6 +1,6 @@
 # GameSubVodka
 
-Windows x64 原生插件，适用于 [Vodka](https://github.com/skuza-oss/vodka) 和 [GameSub Overlay 0.3.0 Beta 2](https://github.com/k7Ysh5A41/gamesub-overlay/releases/tag/0.3.0-beta.2)。插件包不包含游戏、Vodka、GameSub 主程序或数据库。
+Windows x64 原生插件，适用于 [Vodka](https://github.com/skuza-oss/vodka) 和 [GameSub Overlay](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest)。插件包不包含游戏、Vodka、GameSub 主程序或数据库。
 
 ## 安装
 
@@ -8,7 +8,7 @@ Windows x64 原生插件，适用于 [Vodka](https://github.com/skuza-oss/vodka)
 2. 用记事本打开 `mods\GameSubVodka.path.txt`，填入现有便携版启动器的完整路径，例如 `D:\游戏工具\GameSubOverlay\GameSubOverlay.exe`。只填一行，保存为 UTF-8，支持中文、空格和 Windows「复制文件地址」带的双引号。保留原来的程序目录、设置和数据库即可。
 3. 如果把整个便携版放在 `vodka.exe` 旁的 `GameSubOverlay` 文件夹中，可将路径文件留空或删除。此时插件会使用 `GameSubOverlay\GameSubOverlay.exe`。
 4. 在 Vodka 启动器的 Mods 中启用原生模组和 GameSubVodka，启动游戏。加载由 `vodka.exe` 触发，单独打开或关闭启动器不会触发。无需 ViceHook 或 VISE。
-5. 如需跟随窗口，在游戏窗口出现后，右键 Aa → 叠加位置 → 「跟随窗口：vodka.exe」。Beta 2 的默认自动匹配名单未包含 vodka.exe。
+5. 如需跟随窗口，在游戏窗口出现后，右键 Aa → 叠加位置 → 「跟随窗口：vodka.exe」。从 v0.3.1 起，默认自动匹配名单已包含 vodka.exe。可选的[游戏内字幕插件](../vise/README.md)单独安装。
 
 ## 行为与排查
 

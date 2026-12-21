@@ -1,20 +1,19 @@
-# GameSub HUD for Vodka · 0.1.0 测试版
+# GameSub HUD for Vodka · 0.1.0（实验性）
 
 让录屏或分享工具捕获 vodka.exe 时也能看到字幕。GameSub 仍在外部识别声音、排版和翻译。
 GameSubHUD.asi 通过 VISE 的 HUD 回调，在游戏的 DX12 画面中绘制透明字幕。此插件只负责绘制。
 
 ## 安装
 
-1. 关闭 Vodka 和 GameSub。需要 [GameSub Overlay v0.3.0](https://github.com/k7Ysh5A41/gamesub-overlay/releases/tag/v0.3.0)
-   的 Windows x64 完整便携版或基于该版本的窗口音频测试版。保留现有数据库和配置，先备份程序目录。
+1. 关闭 Vodka 和 GameSub。先安装 [GameSub Overlay v0.3.1](https://github.com/k7Ysh5A41/gamesub-overlay/releases/tag/v0.3.1)
+   的 Windows x64 完整便携版。已有数据库和个人设置可以沿用。
 2. 在 Vodka 上安装 [VISE 0.9.5](https://github.com/letilav0/VISE/releases/tag/v0.9.5) 的
    **VISE-Runner-Bundle-0.9.5-windows-x64.zip**，按 VISE 说明使用安装程序并选择 vodka.exe 的目录。
    已安装兼容版本可跳过。需要 ABI 1.10 的 DX12 画布。若已有其他加载器，请先核对 VISE 的兼容说明。
-3. 将补丁中 GameSubOverlay 文件夹**里面的内容**复制到 GameSubOverlay.exe 旁，合并目录并覆盖同名文件。
-4. 把补丁中 Vodka 文件夹里的 plugins 目录复制到 vodka.exe 旁。最终路径为
+3. 将 GameSubHUD-0.1.0-vodka-win64.zip 中的 plugins 文件夹合并到 vodka.exe 所在目录。最终路径为
    <code>plugins\GameSubHUD.asi</code>。在启动器 Mods → VISE 中启用该插件。
    已有的 <code>mods\GameSubVodka.dll</code> 继续负责自动启停，两者可以同时使用。
-5. 启动游戏和 GameSub。右键托盘 Aa → 叠加位置 → 跟随窗口 → vodka.exe，
+4. 启动游戏和 GameSub。右键托盘 Aa → 叠加位置 → 跟随窗口 → vodka.exe，
    勾选“通过 VISE 在 Vodka 内绘制字幕”。自动跟随也支持 vodka.exe。
 
 ## 确认录制效果
@@ -27,7 +26,7 @@ GameSubHUD.asi 通过 VISE 的 HUD 回调，在游戏的 DX12 画面中绘制透
 - 有些录屏或分享方式在 VISE 绘制前取帧。若录制文件缺字幕，可试用软件的“捕获第三方叠加层”选项或切换窗口捕获方式。
 - 窗口最小化、切换目标或停用插件时会停止向原目标发送图像。绘制失去响应后，GameSub 恢复桌面叠加。
   取消勾选可切回原模式。卸载插件时先关闭游戏，再移除 GameSubHUD.asi。
-- 测试包未签名。不会向插件传输桌面截图、游戏画面或音频。字幕画布按比例缩放至最多 2048×1024，约每秒更新 15 次。
+- 插件未签名。不会向插件传输桌面截图、游戏画面或音频。字幕画布按比例缩放至最多 2048×1024，约每秒更新 15 次。
 
 ## 开发和验证
 

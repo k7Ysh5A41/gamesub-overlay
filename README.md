@@ -24,8 +24,7 @@ fingerprint**, and draws its subtitles (and information cards) on top of the gam
 You choose what the subtitles show: the **original English line**, a **translation** (Simplified or Traditional
 Chinese today, more languages from the community), or **both**.
 
-It does not modify the game, inject into it or read its memory. It is just a transparent, always-on-top window that
-mouse clicks pass through, like external subtitles for a film.
+The desktop overlay runs in a separate transparent, click-through window. The optional [GameSubHUD plugin](plugins/vise/README.md) can also draw subtitles inside Vodka through the VISE HUD API.
 
 > [!NOTE]
 > The recognition engine, subtitle database and HUD come from
@@ -113,6 +112,7 @@ Changes take effect on confirmation.
 - Run the game in **windowed** or **borderless** mode. Exclusive fullscreen covers the overlay.
 - The app lives in the tray (blue **Aa** icon); right-click for the menu. Pedestrians and police radio are switched on under **Recognition libraries**.
 - On Windows 10 version 2004 (build 19041) or later, selecting a window under **Overlay position** also selects its process and child processes for audio. Automatic mode waits for a matching game window. If it closes, capture pauses until the window returns. **Audio source** lets you select a playback device instead. **Whole monitor** and older Windows versions use device audio.
+- **Optional Vodka integration**. Download the separate GameSubHUD ZIP from Releases and install it with VISE 0.9.5. Under **Overlay position**, toggle **Draw inside Vodka with VISE** to switch display modes. Process audio works without VISE.
 - Subtitles a bit early or late? Adjust **Subtitle timing**.
 
 <details>
@@ -210,13 +210,13 @@ The LocalizationPlus author distributes the database separately from the source 
 
 **游戏字幕增强（GameSub Overlay）** 为 GTA VI PC 版的电台、播客、歌曲、路人对话和警方电台实时显示字幕：
 可以只显示英文原文，也可以显示译文（目前有简体、繁体中文，其他语言由社区翻译），或两者同时显示。
-它“听”电脑正在播放的游戏声音，用音纹识别认出是哪一段录音，再把字幕和警情卡叠加在游戏画面上，
-不修改游戏、不注入进程、不读取内存。
+程序根据游戏音频指纹匹配字幕和警情卡。桌面模式通过独立的透明窗口显示字幕，也可在 Vodka 中使用可选的游戏内字幕插件。
 
 - **安装**时从 [Releases](https://github.com/k7Ysh5A41/gamesub-overlay/releases/latest) 下载便携版，解压并运行 `GameSubOverlay.exe`。
 - 首次运行可选择“下载并校验数据库”，预留 12 GB 空间。已有四库可直接选择原来的数据库目录。
 - 如需新版警频和剧情歌词，选“完整数据库与剧情歌词…”，预留 14 GiB。程序下载 Veyra 2.2.5.9 三个分卷（约 4.67 GiB），只提取数据到新目录，保留原库。无需安装播放器。
 - Windows 10 版本 2004（内部版本 19041）及以上，在托盘“叠加位置”指定游戏窗口后，自动采集该窗口所属进程及子进程的声音。自动跟随时会等待匹配的游戏窗口，窗口关闭后暂停，重新出现时恢复。可在“音频来源”改选播放设备。“整个显示器”和旧系统使用设备混音。
+- 使用 [GameSubHUD 游戏内字幕插件](plugins/vise/README.md)时，在“叠加位置”勾选或取消“通过 VISE 在 Vodka 内绘制字幕”即可切换显示方式。进程音频采集无需 VISE。[自动启停插件](plugins/vodka/README.md)可单独使用。
 - 在托盘的“字幕设置与预览”里调整颜色、字号和位置。需要分别移动各模块时，打开 HUD 布局编辑器，在浏览器中保存 `hud-layout.json`，再通过“使用自定义布局文件…”导入。
 - 在“更新”中分别检查当前语言的字幕、识别指纹和 HUD。没有匹配的指纹补丁时，可改用完整库。
 - 界面支持简体中文、繁體中文、English、Español，字幕语言可单独选择。
