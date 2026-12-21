@@ -97,6 +97,7 @@ Could not start the recognition backend: {error},无法启动识别后端：{err
 Click here to choose the window to follow.,点此选择要跟随的窗口。
 Click here to switch to it.,点此切换过去。
 Could not open the layout editor.,无法打开布局编辑器。
+Recognition timed out. Retrying in {seconds} s…,识别进程响应超时，{seconds} 秒后重试…
 Recognition: stopped,识别：已停止
 Window: whole monitor,窗口：覆盖整个显示器
 Sound: no audio device,声音：没有音频设备

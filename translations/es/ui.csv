@@ -97,6 +97,7 @@ Could not start the recognition backend: {error},No se pudo iniciar el motor de 
 Click here to choose the window to follow.,Haz clic aquí para elegir la ventana que seguir.
 Click here to switch to it.,Haz clic aquí para cambiar a él.
 Could not open the layout editor.,No se pudo abrir el editor de diseño.
+Recognition timed out. Retrying in {seconds} s…,El reconocimiento no responde. Se reintentará en {seconds} s…
 Recognition: stopped,Reconocimiento: detenido
 Window: whole monitor,Ventana: todo el monitor
 Sound: no audio device,Sonido: sin dispositivo de audio

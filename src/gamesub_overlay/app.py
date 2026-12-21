@@ -71,6 +71,7 @@ class OverlayApp:
         self._mission_session = tempfile.TemporaryDirectory(prefix='gamesub-')
         self.source = None
         self.worker: Worker | None = None
+        self._credit_retry: tuple[float, int] | None = None
         self.status = ''
         i18n.set_language(self.ui_language)
         i18n.install_qt_translations(app)
@@ -391,10 +392,14 @@ class OverlayApp:
             return
         log.info('listening to %s (%s)', self.source.name,
                  'replay' if self.replay else 'follows the default' if self.settings.device is None else 'chosen')
+        self._start_worker()
+
+    def _start_worker(self, credit_retries=0):
         lang = self.subtitle_language
         try:
             self.worker = Worker(self.settings, self.source, lang, subtitle_pack=self.subtitle_pack,
-                                 mission_session=Path(self._mission_session.name) / 'mission.json')
+                                 mission_session=Path(self._mission_session.name) / 'mission.json',
+                                 credit_retries=credit_retries)
         except Exception as exc:
             self._set_status(tr('Could not start the recognition backend: {error}', error=exc))
             self._notify(self.status, warning=True)
@@ -403,14 +408,20 @@ class OverlayApp:
             return
         self._set_status(tr('Loading subtitle resources…'))
 
-    def stop(self):
+    def _stop_worker(self):
         if self.worker:
             self.worker.close()
             self.worker = None
+        self._got_result = False
+        self.state.clear()
+        self._pushed_revision = -1
+
+    def stop(self):
+        self._credit_retry = None
+        self._stop_worker()
         if self.source:
             self.source.close()
             self.source = None
-        self.state.clear()
 
     def restart(self):
         recording = self.source.recording if self.source else False
@@ -434,11 +445,24 @@ class OverlayApp:
             log.info('default output device changed (was %s), reopening', self.source.name)
             self.restart()
             return
+        if self._credit_retry and time.monotonic() >= self._credit_retry[0]:
+            _, retries = self._credit_retry
+            self._credit_retry = None
+            self._start_worker(credit_retries=retries)
         w = self.worker
         if w is not None:
             for event in w.poll_events():
                 kind = event.get('event')
                 if kind == '_failed':
+                    if delay := event.get('retry_delay'):
+                        # Keep the device and any active recording. Discard the
+                        # old worker's events and clear its on-screen state.
+                        if isinstance(self.source, FileSource):
+                            self.source.pause_playback()
+                        self._stop_worker()
+                        self._credit_retry = (time.monotonic() + delay, event['retry_count'])
+                        self._set_status(tr('Recognition timed out. Retrying in {seconds} s…', seconds=delay))
+                        break
                     log.error('recognition backend failed: %s', event['message'])
                     self._set_status(event['message'])
                     self._notify(event['message'], warning=True)
@@ -705,7 +729,9 @@ class OverlayApp:
         """Checklist at the top of the menu: recognition, game window, sound, subtitles."""
         ok, bad, wait = '✓', '✗', '…'
         w, src = self.worker, self.source
-        if w is None:
+        if self._credit_retry:
+            lines = [f'{wait} ' + tr('Recognition: starting')]
+        elif w is None:
             lines = [f'{bad} ' + tr('Recognition: stopped')]
         elif not w.ready:
             lines = [f'{wait} ' + tr('Recognition: starting')]

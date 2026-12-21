@@ -97,6 +97,7 @@ Could not start the recognition backend: {error},無法啟動辨識後端：{err
 Click here to choose the window to follow.,點此選擇要跟隨的視窗。
 Click here to switch to it.,點此切換過去。
 Could not open the layout editor.,無法打開佈局編輯器。
+Recognition timed out. Retrying in {seconds} s…,辨識程序回應逾時，{seconds} 秒後重試…
 Recognition: stopped,辨識：已停止
 Window: whole monitor,視窗：覆蓋整個螢幕
 Sound: no audio device,聲音：沒有音訊裝置

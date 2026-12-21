@@ -8,6 +8,7 @@ Threads:
 """
 
 import json
+import logging
 import os
 import queue
 import struct
@@ -29,11 +30,58 @@ MAX_PAYLOAD = 16384
 MAX_AUDIO_AGE_US = 500_000
 DISCONTINUITY_US = 120_000
 TOLERATED_FORWARD_GAP_US = 300_000
-CREDIT_TIMEOUT_S = 3.0
 STARTUP_TIMEOUT_S = 180.0
 
 CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+
+log = logging.getLogger(__name__)
+
+
+class CreditWatchdog:
+    """Veyra's GameSubCreditWatchdog, sampled by the host while draining events.
+
+    Count responsive time with unacknowledged PCM, never time spent suspended.
+    Only the retry count crosses a worker restart.
+    """
+
+    RETRY_SECONDS = (5, 15, 30)
+
+    def __init__(self, retries=0):
+        self.retries = retries
+        self.last_tick = None
+        self.last_progress = 0
+        self.healthy_since = None
+        self.wait_ms = 0
+        self.resume_after = 0
+
+    def progress(self, now):
+        self.last_progress = now
+        self.wait_ms = 0
+
+    def acknowledge(self, now):
+        self.progress(now)
+        if self.healthy_since is None:
+            self.healthy_since = now
+        if now - self.healthy_since >= 60_000:
+            self.retries = 0
+
+    def tick(self, now, pending):
+        previous = self.last_tick
+        self.last_tick = now
+        if not pending:
+            self.wait_ms = 0
+            return False
+        if previous is not None:
+            if now - previous >= 250:
+                self.resume_after = now + 250
+            else:
+                self.wait_ms += max(0, now - max(previous, self.last_progress))
+        return self.wait_ms >= 3000 and now >= self.resume_after
+
+    @property
+    def retry_delay(self):
+        return self.RETRY_SECONDS[self.retries] if self.retries < len(self.RETRY_SECONDS) else 0
 
 
 def frame(kind: int, epoch: int, playout_us: int = 0, payload: bytes = b'') -> bytes:
@@ -44,7 +92,7 @@ class Worker:
     """One backend process bound to one audio source. Events are read with poll_events()."""
 
     def __init__(self, settings: Settings, source, language: str = 'zh-Hans', subtitle_pack: dict | None = None,
-                 mission_session=None):
+                 mission_session=None, credit_retries=0):
         self.settings = settings
         self.source = source
         self.events: queue.Queue[dict] = queue.Queue()
@@ -58,7 +106,8 @@ class Worker:
         self._config_pending = True
         self._native_pcm = False
         self._in_flight = 0
-        self._last_credit = time.monotonic()
+        self._credits = CreditWatchdog(credit_retries)
+        self._credit_stalled = False
         self._last_audio_end_us = 0
         self._lock = threading.Condition()
         self._stop = threading.Event()
@@ -97,6 +146,18 @@ class Worker:
 
     # -- public ------------------------------------------------------------------
     def poll_events(self):
+        # The writer may itself be blocked in a full OS pipe. The UI timer
+        # can still detect that stall without imposing a deadline on UI stalls.
+        with self._lock:
+            if self.ready and not self._stop.is_set():
+                now = clock_us() // 1000
+                if self._credits.tick(now, self._in_flight):
+                    self._credit_stalled = True
+                    delay = self._credits.retry_delay
+                    log.warning('audio credit timeout: pending=%d bytes, age=%d ms, observed=%d ms, retry=%d s',
+                                self._in_flight, now - self._credits.last_progress, self._credits.wait_ms, delay)
+                    self._fail(tr('The recognition process could not keep up with the audio; matching stopped'),
+                               retry_delay=delay, retry_count=self._credits.retries + 1)
         while True:
             try:
                 yield self.events.get_nowait()
@@ -124,7 +185,7 @@ class Worker:
         with self._lock:
             self._lock.notify_all()
         try:
-            if self.alive:
+            if self.alive and not self._credit_stalled:
                 self.proc.stdin.write(frame(QUIT, self.epoch))
                 self.proc.stdin.close()
                 self.proc.wait(2)
@@ -135,10 +196,10 @@ class Worker:
             self.proc.wait(2)
 
     # -- protocol ----------------------------------------------------------------
-    def _fail(self, message: str):
+    def _fail(self, message: str, **details):
         if not self.error:
             self.error = message
-            self.events.put(dict(event='_failed', message=message))
+            self.events.put(dict(event='_failed', message=message, **details))
         self._stop.set()
 
     def _config_payload(self) -> bytes:
@@ -194,6 +255,11 @@ class Worker:
                     continue
                 payload = block.pcm.astype('<f4', copy=False).tobytes()
                 with self._lock:
+                    while self._in_flight + len(payload) > self._credit_limit() and not self._stop.is_set():
+                        self._lock.wait(.05)
+                    if self._stop.is_set():
+                        return
+                    # Recheck freshness after waiting for space, including on resume.
                     if clock_us() - block.playout_us > MAX_AUDIO_AGE_US:
                         if self._last_audio_end_us:
                             self._new_epoch()
@@ -202,15 +268,6 @@ class Worker:
                         gap = block.playout_us - self._last_audio_end_us
                         if gap < -DISCONTINUITY_US or gap > TOLERATED_FORWARD_GAP_US:
                             self._new_epoch()
-                    # Wait for the worker to refund enough bytes.
-                    deadline = time.monotonic() + CREDIT_TIMEOUT_S
-                    while self._in_flight + len(payload) > self._credit_limit() and not self._stop.is_set():
-                        if time.monotonic() > deadline:
-                            self._fail(tr('The recognition process could not keep up with the audio; matching stopped'))
-                            return
-                        self._lock.wait(.05)
-                    if self._stop.is_set():
-                        return
                     # Build the frames under the lock but write them after releasing it:
                     # the reader thread needs the lock to apply credits, and the worker
                     # stops reading stdin if its stdout (credits) is not drained.
@@ -218,6 +275,8 @@ class Worker:
                     frames = len(block.pcm)
                     self._last_audio_end_us = block.playout_us + frames * 1_000_000 // block.rate
                     step = max(1, MAX_PAYLOAD // (4 * self.source.channels)) * 4 * self.source.channels
+                    if not self._in_flight:
+                        self._credits.progress(clock_us() // 1000)
                     for i in range(0, len(payload), step):
                         part = payload[i:i + step]
                         stamp = block.playout_us + (i // (4 * self.source.channels)) * 1_000_000 // block.rate
@@ -263,9 +322,11 @@ class Worker:
         kind = event.get('event')
         if kind == 'credit':
             with self._lock:
-                self._in_flight = max(0, self._in_flight - int(event.get('bytes', 0)))
-                self._last_credit = time.monotonic()
-                self._lock.notify_all()
+                refund = min(self._in_flight, int(event.get('bytes', 0)))
+                if refund > 0:
+                    self._in_flight -= refund
+                    self._credits.acknowledge(clock_us() // 1000)
+                    self._lock.notify_all()
             return
         if kind == 'ready':
             self._native_pcm = PROTOCOL_PCM in event.get('audio_protocols', [])

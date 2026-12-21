@@ -169,12 +169,19 @@ class FileSource(_Source):
         """Start the replay clock only after the selected recognition libraries have opened."""
         self._play.set()
 
+    def pause_playback(self):
+        self._play.clear()
+
     def _run(self):
-        self._play.wait()
         frames = self.rate // 100
-        anchor = clock_us()
-        sent = 0
+        anchor = None
         while not self._stop.is_set():
+            if anchor is None or not self._play.is_set():
+                self._play.wait()
+                if self._stop.is_set():
+                    return
+                anchor = clock_us()
+                sent = 0
             pcm = self._file.read(frames, dtype='float32', always_2d=True)[:, :self.channels]
             if len(pcm) < frames:
                 if not self._loop:
