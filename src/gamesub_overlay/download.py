@@ -156,6 +156,10 @@ def unpack(archives, stage, *, cancelled=None, full=False):
             for entry in z.infolist():
                 if entry.is_dir() or not entry.filename.startswith('GameSub/'):
                     continue
+                # Windows zipfile normalises backslashes before exposing filename.
+                # Apply the same checks to the original ZIP name on every platform.
+                if entry.orig_filename != entry.filename:
+                    raise ValueError(f'Unsafe database path: {entry.orig_filename!r}')
                 parts = entry.filename.split('/')
                 if any(not part or part in ('.', '..') or ':' in part or '\\' in part
                        or part.endswith(('.', ' ')) or PureWindowsPath(part).is_reserved() for part in parts):

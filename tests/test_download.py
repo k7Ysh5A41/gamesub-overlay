@@ -1,6 +1,6 @@
 from hashlib import sha256
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
@@ -58,7 +58,12 @@ def test_resume_or_restart(tmp_path, monkeypatch, status):
 def test_reject_unsafe_member(tmp_path, path):
     archive = tmp_path / 'bad.zip'
     with ZipFile(archive, 'w') as z:
-        z.writestr('GameSub/' + path, 'bad')
+        # Bypass ZipInfo's platform-dependent normalisation when writing the fixture.
+        entry = ZipInfo()
+        entry.filename = 'GameSub/' + path
+        z.writestr(entry, 'bad')
+    with ZipFile(archive) as z:
+        assert z.infolist()[0].orig_filename == 'GameSub/' + path
     with pytest.raises(ValueError, match='Unsafe'):
         download.unpack([archive], tmp_path / 'stage')
 
