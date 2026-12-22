@@ -1,0 +1,245 @@
+--- a/upstream/gamesub/python/gamesub/npc_native.py
++++ b/upstream/gamesub/python/gamesub/npc_native.py
+@@ -64,7 +64,8 @@
+         raise NativeCompatError('CPython SQLite runtime was not found')
+     # dlsym resolves the SQLite dependency already used by CPython. No search
+     # of unrelated user directories, additional download or global setting.
+-    return str(Path(getattr(_sqlite3,'__file__',sys.executable)).resolve())
++    # PV Linux: standalone CPython statically embeds SQLite without its public ABI.
++    return 'libsqlite3.so.0'
+ 
+ 
+ def _query(query):
+--- a/upstream/gamesub/python/gamesub/police_discovery_process.py
++++ b/upstream/gamesub/python/gamesub/police_discovery_process.py
+@@ -115,6 +115,10 @@
+ def _dependency_roots(app):
+     # Distribution wheels live next to app/, not in a machine-wide site.
+     candidates = [app.parent/'libs', Path(sys.executable).parent.parent/'libs']
++    # PV Linux standalone CPython is neither a venv nor the Windows libs/ layout.
++    portable = Path(__file__).resolve().parents[4]/'python'
++    if Path(sys.executable).resolve().parent.parent == portable:
++        candidates.append(portable/'lib'/f'python{sys.version_info.major}.{sys.version_info.minor}'/'site-packages')
+     # Development and controlled tests use an explicit virtual environment.
+     if sys.prefix != sys.base_prefix:
+         prefix = Path(sys.prefix)
+--- a/src/gamesub_overlay/config.py
++++ b/src/gamesub_overlay/config.py
+@@ -27,7 +27,13 @@
+ @dataclass
+ class Settings:
+     # GameSub resource folder containing resources.json (prepared database)
+-    data_dir: str = ''
++    enabled: bool = True
++    mix: int = 0
++    record: bool = False
++    render_height: int = 1080
++    hud_opacity: int = 100
++    notice: bool = True
++    data_dir: str = ''
+     ui_language: str = ''        # '' = follow the Windows display language
+     subtitle_language: str = ''  # '' = same as the interface language
+     # Recognition libraries. Defaults keep CPU low: radio + music only (see docs/BENCHMARK.md).
+@@ -95,11 +101,14 @@
+ def write_enabled_manifest(settings: Settings, subtitle_pack: dict | None = None) -> Path:
+     """Write a copy of the upstream manifest with only the chosen libraries enabled.
+ 
+-    It sits next to the original so relative paths keep working. When a community
++    PV keeps a private manifest with absolute paths when PV_GS_TMP is set. When a community
+     subtitle pack is given, its databases replace the upstream subtitles of the
+     libraries it covers (see languagepacks.py).
+     """
+     source = settings.manifest()
++    from gamesub.resources import CACHE_DIR, RECOGNITION_WORK
++    if os.path.lexists(source.parent / CACHE_DIR / RECOGNITION_WORK):
++        raise ValueError('指纹更新未完成，请先在数据库设置中恢复')
+     doc = json.loads(source.read_text('utf-8'))
+     enabled_ids = {rid for lib, on in settings.libraries.items() if on for rid in LIBRARY_RESOURCES[lib]}
+     by_resource = {entry['resource_id']: entry for entry in (subtitle_pack or {}).values()}
+@@ -110,7 +119,19 @@
+             # Choose this as an explicit locale so legacy community packs without
+             # a language meta field are not treated as English-only defaults.
+             row['subtitles'] = {entry['language']: Path(os.path.relpath(entry['path'], source.parent)).as_posix()}
+-    target = source.with_name('.overlay-resources.json')
++    # PV Linux: keep the active library list in a private per-process directory.
++    # Read-only databases and read-only Windows mounts remain usable.
++    def absolute(v):
++        if isinstance(v, dict):
++            return {k:absolute(a) for k,a in v.items()}
++        if isinstance(v, str) and v:
++            return str((source.parent/v.replace(chr(92),'/')).resolve())
++        return v
++    for row in doc['resources']:
++        for k in ('database','index','subtitles','config','templates','spectral_templates',
++                  'conversations','police_metadata','references','track_index','police_reset_audio','mission_lyrics'):
++            if k in row and not (k=='config' and isinstance(row[k],dict)): row[k] = absolute(row[k])
++    target = Path(os.environ.get('PV_GS_TMP',source.parent)) / '.overlay-resources.json'
+     text = json.dumps(doc, ensure_ascii=False, indent=2) + '\n'
+     try:
+         if target.read_text('utf-8') == text:
+--- a/src/gamesub_overlay/hud_i18n.py
++++ b/src/gamesub_overlay/hud_i18n.py
+@@ -156,7 +156,8 @@
+     db = _metadata_db(data_dir)
+     if not db.is_file():
+         return {}
+-    cache = Path(data_dir) / 'languages' / TERMS_FILE
++    import os
++    cache = Path(os.environ.get('PV_GS_CACHE', data_dir)) / 'languages' / TERMS_FILE
+     stamp = _terms_stamp(db)
+     try:
+         doc = json.loads(cache.read_text('utf-8'))
+--- a/src/gamesub_overlay/hud_patch.py
++++ b/src/gamesub_overlay/hud_patch.py
+@@ -28,7 +28,7 @@
+ 
+ from . import paths
+ 
+-PATCH_VERSION = 9
++PATCH_VERSION = '9-pv114'
+ CJK = re.compile(r'[㐀-鿿]')
+ # `text:` bindings that show subtitles, not card labels (matched on their expression).
+ SUBTITLE_BINDINGS = ('ticker.', 'tickerText.', 'plate.singleLine(', 'plate.presented')
+@@ -159,7 +159,23 @@
+ 
+ 
+ def patch_lyrics(source: str) -> tuple[str, list[str]]:
+-    return _apply(source, LYRICS_STYLE, 'lyrics', {2: 3})
++    source, problems = _apply(source, LYRICS_STYLE, 'lyrics', {2: 3})
++    # On the software scene graph, drawing every outline glyph for every
++    # scale step is expensive. Cache each side row, including its outline;
++    # leave the original scroll, cues, multiline reading and timing intact.
++    anchor = '        scale: inSideColumn ? sideFitScale : wheelScale'
++    if (not problems and source.count(anchor) == 1 and 'readonly property bool readingContinuation:' in source
++            and 'layer.enabled:' not in source and 'readonly property bool inSideColumn:' in source
++            and 'readonly property real hudScale:' in source):
++        source = source.replace(anchor, """        layer.enabled: inSideColumn && !root.reducedMotion && !readingContinuation
++        layer.smooth: true
++        // The software backend scales sourceRect into the row. Padding
++        // that rectangle squeezed short lines. Rasterize the natural row
++        // at HUD resolution; animated scale stays on the cached item.
++        layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * root.hudScale)),
++                                   Math.max(1, Math.ceil(height * root.hudScale)))
++""" + anchor)
++    return source, problems
+ 
+ 
+ def patch_police(source: str) -> tuple[str, list[str]]:
+@@ -275,17 +291,22 @@
+         problems.append('missing ' + ', '.join(sorted(missing)))
+     if problems:
+         return None, '; '.join(problems)
+-    tmp = target.with_name(target.name + '.tmp')
+-    shutil.rmtree(tmp, ignore_errors=True)
+-    tmp.mkdir(parents=True)
+-    for name, text in texts.items():
+-        (tmp / name).write_text(text, 'utf-8')
+-    if target.exists():
+-        shutil.rmtree(target, ignore_errors=True)
+-    tmp.replace(target)
+-    for old in cache_root().iterdir():      # keep only the current version
+-        if old != target and old.is_dir():
+-            shutil.rmtree(old, ignore_errors=True)
++    # Preview and PV may render simultaneously. Never evict files from a live
++    # QML engine. Serialize only publication, and keep a HUD per revision.
++    import fcntl, tempfile
++    target.parent.mkdir(parents=True,exist_ok=True)
++    with (target.parent / 'publish.lock').open('ab') as guard:
++        fcntl.flock(guard,fcntl.LOCK_EX)
++        if target.is_symlink():
++            raise ValueError('Invalid HUD cache')
++        if not all((target / name).is_file() for name in texts):
++            with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
++                tmp=Path(scratch)/'current'
++                tmp.mkdir()
++                for name,text in texts.items():
++                    (tmp/name).write_text(text,'utf-8')
++                if target.exists():target.rename(Path(scratch)/'incomplete')
++                tmp.rename(target)
+     return target / 'Hud.qml', ''
+ 
+ 
+--- a/src/gamesub_overlay/hud_updates.py
++++ b/src/gamesub_overlay/hud_updates.py
+@@ -86,7 +86,10 @@
+     dest = directory(commit)
+     tree = json.loads(_read(API + 'git/trees/' + commit + '?recursive=1', 16 * 1024**2))
+     if tree['sha'] != commit:
+-        raise ValueError('Unexpected release tree')
++        # A tree endpoint may resolve a commit to the commit's root tree ID.
++        ref = json.loads(_read(API + 'git/commits/' + commit, 4 * 1024**2))
++        if ref['sha'] != commit or ref['tree']['sha'] != tree['sha']:
++            raise ValueError('Unexpected release tree')
+     dest.parent.mkdir(parents=True, exist_ok=True)
+     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+         stage = Path(tmp) / 'hud'
+--- a/src/gamesub_overlay/paths.py
++++ b/src/gamesub_overlay/paths.py
+@@ -13,8 +13,8 @@
+ HUD_DIR = UPSTREAM / 'hud'                   # Hud.qml and its components
+ HUD_QML = HUD_DIR / 'Hud.qml'
+ NATIVE = ROOT / 'native-bin'
+-COMPAT_DLL = NATIVE / 'gamesub_compat.dll'
+-STREAM_DLL = NATIVE / 'gs_stream_native.dll'
++COMPAT_DLL = NATIVE / 'libgamesub_compat.so'
++STREAM_DLL = NATIVE / 'libgs_stream_native.so'
+ 
+ 
+ def background_python() -> tuple[str, dict]:
+--- a/src/gamesub_overlay/resource_client.py
++++ b/src/gamesub_overlay/resource_client.py
+@@ -27,7 +27,7 @@
+     python, extra = paths.background_python()
+     proc = subprocess.run([python, '-X', 'utf8', '-m', 'gamesub_overlay.resource_client', *args],
+                           capture_output=True, encoding='utf-8', errors='replace',
+-                          env={**os.environ, **extra}, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
++                          env={**os.environ, **extra,'PYTHONPATH':str(paths.ROOT/'src'),'PYTHONDONTWRITEBYTECODE':'1','PYTHONNOUSERSITE':'1','PYTHONSAFEPATH':'1'}, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+     if not proc.stdout.strip():
+         raise RuntimeError(proc.stderr.strip()[-500:] or 'No response from the updater')
+     result = json.loads(proc.stdout)
+--- a/src/gamesub_overlay/worker.py
++++ b/src/gamesub_overlay/worker.py
+@@ -117,24 +117,26 @@
+         manifest = write_enabled_manifest(settings, subtitle_pack)
+         env = dict(os.environ)
+         env['PYTHONPATH'] = str(paths.BACKEND)
++        # PV Linux: avoid searching the selected database directory for Python modules.
++        env.update(PYTHONNOUSERSITE='1', PYTHONSAFEPATH='1', PYTHONDONTWRITEBYTECODE='1')
+         env['PYTHONIOENCODING'] = 'utf-8'
+         env['OPENBLAS_NUM_THREADS'] = '1'
+         env['OMP_NUM_THREADS'] = '1'
+         if mission_session:
+             env['GAMESUB_MISSION_SESSION'] = str(mission_session)
+         env['GAMESUB_OBS_PORT'] = '0'
+-        if sys.platform == 'win32' and paths.COMPAT_DLL.is_file():
++        if paths.COMPAT_DLL.is_file():
+             env['GAMESUB_COMPAT_LIBRARY'] = str(paths.COMPAT_DLL)
+             # Upstream only auto-enables isolated police discovery when the DLL sits
+             # next to its package; we keep the DLL apart, so opt in explicitly.
+             env.setdefault('GAMESUB_GROUPED_COMPAT', '1' if settings.police_in_process else 'process')
+-        if sys.platform == 'win32' and paths.STREAM_DLL.is_file():
++        if paths.STREAM_DLL.is_file():
+             env['GAMESUB_STREAM_NATIVE_DLL'] = str(paths.STREAM_DLL)
+         env['GAMESUB_POLICE_FAST_SCAN'] = '1' if settings.police_fast_scan else '0'
+         python, extra_env = paths.background_python()
+         env.update(extra_env)
+         cmd = [python, '-X', 'utf8', '-u', '-m', 'gamesub', '--resources', str(manifest),
+-               '--language', language, 'veyra-worker']
++               '--language', language, '--language-root', str(settings.manifest().resolve().parent), 'veyra-worker']
+         flags = CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS if sys.platform == 'win32' else 0
+         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      cwd=str(manifest.parent), env=env, creationflags=flags, bufsize=0)
+@@ -216,7 +218,12 @@
+         return json.dumps(cfg, separators=(',', ':')).encode()
+ 
+     def _write(self, data: bytes):
+-        self.proc.stdin.write(data)
++        # Linux pipes can return short writes.
++        view = memoryview(data)
++        while view:
++            n = self.proc.stdin.write(view)
++            if not n: raise BrokenPipeError
++            view = view[n:]
+ 
+     def _markers(self) -> list[bytes]:
+         out = []

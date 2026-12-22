@@ -1,0 +1,6 @@
+name = "GameSubPV"
+description = "GameSub · 电台、歌词、行人与警务电台字幕"
+version = "1.1.4"
+library = "GameSubPV.so"
+enabled = true
+abi = "1.4"

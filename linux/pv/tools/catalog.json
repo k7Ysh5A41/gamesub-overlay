@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "resources": [
+    {
+      "id": "radio",
+      "enabled": true,
+      "revision": "2026-12-07-snapmatic-mix-v1",
+      "backend": "compact",
+      "priority": 10,
+      "database": "radio/tracks.sqlite",
+      "subtitles": {
+        "zh-Hans": "radio/subtitles.zh-Hans.sqlite",
+        "zh-Hant": "radio/subtitles.zh-Hant.sqlite",
+        "default": "radio/subtitles.zh-Hans.sqlite"
+      },
+      "config": "radio/engine.json",
+      "index": "radio/postings.index.json"
+    },
+    {
+      "id": "npc",
+      "enabled": true,
+      "revision": "2026-12-05-street-dogwalker-v5-packed-v1",
+      "backend": "compact",
+      "priority": 20,
+      "database": "npc/fingerprints.sqlite",
+      "subtitles": {
+        "zh-Hans": "npc/subtitles.zh-Hans.sqlite",
+        "default": "npc/subtitles.zh-Hans.sqlite"
+      },
+      "config": "npc/engine.json",
+      "conversations": "npc/conversations.json",
+      "index": "npc/npc.postings.index.json"
+    },
+    {
+      "id": "music",
+      "revision": "2026-12-05-csv-polish-v2-zh-Hans-zh-Hant",
+      "enabled": true,
+      "backend": "compact",
+      "database": "music/tracks.sqlite",
+      "subtitles": {
+        "zh-Hans": "music/subtitles.zh-Hans.sqlite",
+        "zh-Hant": "music/subtitles.zh-Hant.sqlite",
+        "default": "music/subtitles.zh-Hans.sqlite"
+      },
+      "config": "music/engine.json",
+      "priority": 15,
+      "index": "music/postings.index.json"
+    },
+    {
+      "id": "police_unified",
+      "backend": "police_unified",
+      "database": "police/unified.tracks.sqlite",
+      "index": "police/unified.postings.index.json",
+      "track_index": "police/unified.track-postings.index.json",
+      "templates": "police/unified.dct.templates.json",
+      "spectral_templates": "police/unified.spectral.templates.json",
+      "subtitles": {
+        "zh-Hans": "police/unified.subtitles.zh-Hans.sqlite",
+        "default": "police/unified.subtitles.zh-Hans.sqlite"
+      },
+      "config": "police/unified.engine.json",
+      "police_metadata": "police/police-metadata.sqlite",
+      "revision": "ee1740748603203501742270f54bf848a3fbe18891996f82ebd0c83d55356d97",
+      "priority": 30,
+      "enabled": true
+    }
+  ]
+}

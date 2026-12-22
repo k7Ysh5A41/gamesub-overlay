@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Install PV GameSub
+Name[zh_CN]=安装 PV GameSub
+Type=Application
+Terminal=true
+Icon=preferences-desktop-accessibility
+Exec=/usr/bin/python3 -I -B -c "import pathlib,subprocess,sys,urllib.parse as u; p=sys.argv[1]; d=pathlib.Path(u.unquote(u.urlsplit(p).path) if p.startswith('file:') else p).parent; subprocess.run(['/usr/bin/bash',str(d/'Install.sh')]); input('Press Enter')" %k
